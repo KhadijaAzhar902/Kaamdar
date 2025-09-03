@@ -41,15 +41,29 @@ func ReadMigrations(files fs.FS) ([]Migration, error) {
 	return migrations, nil
 }
 
+// lockID is an arbitrary number that all Kaamdar processes agree on.
+const lockID = 0x6b61616d // "kaam"
+
 // Apply runs the migrations that the database has not seen yet, each in its own transaction.
+// Processes that start at the same moment take turns.
 func Apply(ctx context.Context, pool *pgxpool.Pool, migrations []Migration) (int, error) {
-	if _, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", lockID); err != nil {
+		return 0, err
+	}
+	defer func() { _, _ = conn.Exec(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock($1)", lockID) }()
+
+	if _, err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version int PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
 		return 0, err
 	}
 	applied := 0
 	for _, m := range migrations {
-		tx, err := pool.Begin(ctx)
+		tx, err := conn.Begin(ctx)
 		if err != nil {
 			return applied, err
 		}
