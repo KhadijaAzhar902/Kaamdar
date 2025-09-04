@@ -1,0 +1,40 @@
+// Package job defines what a job is.
+package job
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// State says where a job is in its life.
+type State string
+
+// The states a job can be in.
+const (
+	Ready     State = "ready"     // waiting for a worker, possibly until a later time
+	Running   State = "running"   // a worker is on it
+	Done      State = "done"      // finished successfully
+	Failed    State = "failed"    // gave up
+	Cancelled State = "cancelled" // stopped by a person
+)
+
+// States lists every state, in the order of a job's life.
+var States = []State{Ready, Running, Done, Failed, Cancelled}
+
+// Finished reports whether a job in this state will not run again by itself.
+func (s State) Finished() bool { return s == Done || s == Failed || s == Cancelled }
+
+// Job is one piece of work.
+type Job struct {
+	ID          int64
+	Queue       string
+	Kind        string
+	Payload     json.RawMessage
+	State       State
+	Attempts    int
+	MaxAttempts int
+	RunAt       time.Time
+	CreatedAt   time.Time
+	FinishedAt  *time.Time
+	LastError   string
+}
