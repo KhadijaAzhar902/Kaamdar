@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"kaamdar/internal/job"
@@ -30,5 +31,21 @@ func TestComplete(t *testing.T) {
 	}
 	if err := s.Complete(context.Background(), running); !errors.Is(err, ErrNotRunning) {
 		t.Errorf("completing twice: err = %v", err)
+	}
+}
+
+func TestFailKeepsTheReason(t *testing.T) {
+	s := newStore(t)
+	enqueue(t, s, job.New{})
+	running, _ := claim(t, s)
+	if err := s.Fail(context.Background(), running, "bank said no\x00"+strings.Repeat("é", maxError)); err != nil {
+		t.Fatal(err)
+	}
+	failed := get(t, s, running.ID)
+	if failed.State != job.Failed || !strings.HasPrefix(failed.LastError, "bank said noé") {
+		t.Errorf("got %s %q", failed.State, failed.LastError[:30])
+	}
+	if len(failed.LastError) > maxError+3 {
+		t.Errorf("error has %d bytes", len(failed.LastError))
 	}
 }
