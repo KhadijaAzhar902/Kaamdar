@@ -24,7 +24,7 @@ func TestWorkersNeverClaimTheSameJob(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for {
-				j, ok, err := s.Claim(context.Background(), defaultQueues)
+				j, ok, err := s.Claim(context.Background(), anyKind)
 				if err != nil {
 					t.Error(err)
 					return

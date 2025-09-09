@@ -8,11 +8,11 @@ import (
 	"kaamdar/internal/job"
 )
 
-var defaultQueues = []string{job.DefaultQueue}
+var anyKind = ClaimOptions{Queues: []string{job.DefaultQueue}}
 
 func claim(t *testing.T, s *Store) (job.Job, bool) {
 	t.Helper()
-	j, ok, err := s.Claim(context.Background(), defaultQueues)
+	j, ok, err := s.Claim(context.Background(), anyKind)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,5 +35,15 @@ func TestClaimSkipsOtherQueuesAndTheFuture(t *testing.T) {
 	enqueue(t, s, job.New{RunAt: time.Now().Add(time.Hour)})
 	if j, ok := claim(t, s); ok {
 		t.Errorf("claimed %+v", j)
+	}
+}
+
+func TestClaimOnlyKnownKinds(t *testing.T) {
+	s := newStore(t)
+	enqueue(t, s, job.New{Kind: "unknown"})
+	known := enqueue(t, s, job.New{Kind: "known"})
+	j, ok, err := s.Claim(context.Background(), ClaimOptions{Queues: []string{job.DefaultQueue}, Kinds: []string{"known"}})
+	if err != nil || !ok || j.ID != known.ID {
+		t.Errorf("got %+v, %v, %v", j, ok, err)
 	}
 }
