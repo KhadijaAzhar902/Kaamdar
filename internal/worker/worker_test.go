@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"kaamdar/internal/db"
@@ -92,4 +93,14 @@ func TestWorkerWithoutHandlersTakesNothing(t *testing.T) {
 		t.Error("ran a job")
 	}
 	expect(t, s, added.ID, job.Ready)
+}
+
+func TestAPanicFailsOnlyItsJob(t *testing.T) {
+	w, s := newWorker(t)
+	w.Registry.Handle("boom", func(context.Context, job.Job) error { panic("out of cheese") })
+	added := add(t, s, job.New{Kind: "boom"})
+	runOne(t, w)
+	if j := expect(t, s, added.ID, job.Failed); !strings.HasPrefix(j.LastError, "handler panicked: out of cheese") {
+		t.Errorf("error = %q", j.LastError)
+	}
 }

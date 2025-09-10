@@ -2,7 +2,9 @@ package worker
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"runtime/debug"
 
 	"kaamdar/internal/job"
 	"kaamdar/internal/store"
@@ -46,10 +48,21 @@ func (w *Worker) RunOne(ctx context.Context) (bool, error) {
 func (w *Worker) run(ctx context.Context, j job.Job) error {
 	handler, _ := w.Registry.Lookup(j.Kind)
 	log := w.log().With("job", j.ID, "kind", j.Kind, "attempt", j.Attempts)
-	if err := handler(ctx, j); err != nil {
+	if err := call(ctx, handler, j); err != nil {
 		log.Warn("job failed", "error", err)
 		return w.Store.Fail(ctx, j, err.Error())
 	}
 	log.Info("job done")
 	return w.Store.Complete(ctx, j)
+}
+
+// call runs a handler and turns a panic into an ordinary failure, so that one
+// broken job cannot take down the worker and every other job with it.
+func call(ctx context.Context, h Handler, j job.Job) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("handler panicked: %v\n%s", p, debug.Stack())
+		}
+	}()
+	return h(ctx, j)
 }
