@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"sync"
@@ -61,6 +62,20 @@ func start() {
 		return
 	}
 	url = fmt.Sprintf("postgres://postgres:postgres@127.0.0.1:%d/postgres?sslmode=disable", port)
+}
+
+// URL returns the address of a new, empty schema, for code that opens its own connections.
+func URL(t testing.TB) string {
+	t.Helper()
+	pool := New(t)
+	address, err := neturl.Parse(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := address.Query()
+	query.Set("search_path", pool.Config().ConnConfig.RuntimeParams["search_path"])
+	address.RawQuery = query.Encode()
+	return address.String()
 }
 
 // New returns a pool whose connections only see a new, empty schema.

@@ -5,6 +5,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"kaamdar/internal/config"
+	"kaamdar/internal/db"
 )
 
 // Version is the version of this build.
@@ -13,21 +19,65 @@ const Version = "0.0.0-dev"
 const usage = `usage: kaamdar <command>
 
 commands:
+  migrate   create or update the tables
   version   print the version
+
+Set KAAMDAR_DATABASE_URL to the address of the PostgreSQL database.
 `
 
+// app is what one command works with.
+type app struct {
+	stdout, stderr io.Writer
+	getenv         func(string) string
+}
+
+// connect opens the database named in the settings.
+func (a app) connect(ctx context.Context) (*pgxpool.Pool, error) {
+	c, err := config.Load(a.getenv)
+	if err != nil {
+		return nil, err
+	}
+	return db.Open(ctx, c.DatabaseURL)
+}
+
 // Run executes one command and returns the exit code of the process.
-func Run(_ context.Context, args []string, stdout, stderr io.Writer) int {
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	return app{stdout: stdout, stderr: stderr, getenv: os.Getenv}.run(ctx, args)
+}
+
+func (a app) run(ctx context.Context, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(a.stderr, usage)
 		return 2
 	}
+	var command func(context.Context, []string) error
 	switch args[0] {
 	case "version":
-		fmt.Fprintln(stdout, "kaamdar", Version)
+		fmt.Fprintln(a.stdout, "kaamdar", Version)
 		return 0
+	case "migrate":
+		command = a.migrate
 	default:
-		fmt.Fprintf(stderr, "kaamdar: unknown command %q\n%s", args[0], usage)
+		fmt.Fprintf(a.stderr, "kaamdar: unknown command %q\n%s", args[0], usage)
 		return 2
 	}
+	if err := command(ctx, args[1:]); err != nil {
+		fmt.Fprintln(a.stderr, "kaamdar:", err)
+		return 1
+	}
+	return 0
+}
+
+func (a app) migrate(ctx context.Context, _ []string) error {
+	pool, err := a.connect(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	applied, err := db.Migrate(ctx, pool)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.stdout, "applied %d migrations\n", applied)
+	return nil
 }
