@@ -19,6 +19,7 @@ const Version = "0.0.0-dev"
 const usage = `usage: kaamdar <command>
 
 commands:
+  enqueue   add a job
   migrate   create or update the tables
   version   print the version
 
@@ -55,6 +56,8 @@ func (a app) run(ctx context.Context, args []string) int {
 	case "version":
 		fmt.Fprintln(a.stdout, "kaamdar", Version)
 		return 0
+	case "enqueue":
+		command = a.enqueue
 	case "migrate":
 		command = a.migrate
 	default:

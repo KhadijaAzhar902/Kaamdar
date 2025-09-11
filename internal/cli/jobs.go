@@ -1,0 +1,55 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"time"
+
+	"kaamdar/internal/job"
+	"kaamdar/internal/store"
+)
+
+// flags returns a flag set that reports its errors instead of exiting.
+func (a app) flags(name string) *flag.FlagSet {
+	f := flag.NewFlagSet("kaamdar "+name, flag.ContinueOnError)
+	f.SetOutput(a.stderr)
+	return f
+}
+
+// withStore runs fn with a store on the configured database.
+func (a app) withStore(ctx context.Context, fn func(*store.Store) error) error {
+	pool, err := a.connect(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return fn(store.New(pool))
+}
+
+func (a app) enqueue(ctx context.Context, args []string) error {
+	f := a.flags("enqueue")
+	queue := f.String("queue", job.DefaultQueue, "queue to add the job to")
+	attempts := f.Int("attempts", job.DefaultMaxAttempts, "how often to try")
+	delay := f.Duration("delay", 0, "wait this long before the first attempt")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() < 1 || f.NArg() > 2 {
+		return errors.New("usage: kaamdar enqueue [flags] <kind> [json]")
+	}
+	n := job.New{Kind: f.Arg(0), Queue: *queue, MaxAttempts: *attempts, Payload: json.RawMessage(f.Arg(1))}
+	if *delay > 0 {
+		n.RunAt = time.Now().Add(*delay)
+	}
+	return a.withStore(ctx, func(s *store.Store) error {
+		j, err := s.Enqueue(ctx, n)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(a.stdout, "added job %d\n", j.ID)
+		return nil
+	})
+}
