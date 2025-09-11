@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"time"
 
 	"kaamdar/internal/job"
 	"kaamdar/internal/store"
@@ -14,8 +15,9 @@ import (
 type Worker struct {
 	Store    *store.Store
 	Registry *Registry
-	Queues   []string     // defaults to the default queue
-	Logger   *slog.Logger // defaults to slog.Default()
+	Queues   []string      // defaults to the default queue
+	Poll     time.Duration // how long to wait when there is nothing to do
+	Logger   *slog.Logger  // defaults to slog.Default()
 }
 
 func (w *Worker) queues() []string {
@@ -30,6 +32,32 @@ func (w *Worker) log() *slog.Logger {
 		return slog.Default()
 	}
 	return w.Logger
+}
+
+const defaultPoll = time.Second
+
+// Run takes one job after another until ctx is cancelled. A job that has
+// already started is finished first.
+func (w *Worker) Run(ctx context.Context) error {
+	poll := w.Poll
+	if poll <= 0 {
+		poll = defaultPoll
+	}
+	for ctx.Err() == nil {
+		ran, err := w.RunOne(context.WithoutCancel(ctx))
+		if err != nil {
+			// The database may be restarting. Try again instead of giving up.
+			w.log().Error("work", "error", err)
+		}
+		if ran && err == nil {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(poll):
+		}
+	}
+	return nil
 }
 
 // RunOne claims one job and runs it. It reports false when there was no job.
