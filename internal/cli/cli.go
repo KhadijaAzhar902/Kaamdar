@@ -20,6 +20,8 @@ const usage = `usage: kaamdar <command>
 
 commands:
   enqueue   add a job
+  list      list jobs
+  show      show one job
   migrate   create or update the tables
   version   print the version
 
@@ -58,6 +60,10 @@ func (a app) run(ctx context.Context, args []string) int {
 		return 0
 	case "enqueue":
 		command = a.enqueue
+	case "list":
+		command = a.list
+	case "show":
+		command = a.show
 	case "migrate":
 		command = a.migrate
 	default:
