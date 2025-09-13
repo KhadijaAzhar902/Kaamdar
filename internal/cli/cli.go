@@ -22,6 +22,7 @@ commands:
   enqueue   add a job
   list      list jobs
   show      show one job
+  worker    run jobs until stopped
   migrate   create or update the tables
   version   print the version
 
@@ -64,6 +65,8 @@ func (a app) run(ctx context.Context, args []string) int {
 		command = a.list
 	case "show":
 		command = a.show
+	case "worker":
+		command = a.worker
 	case "migrate":
 		command = a.migrate
 	default:
