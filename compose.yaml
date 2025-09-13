@@ -1,0 +1,18 @@
+# A database for development: docker compose up -d
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: kaamdar
+      POSTGRES_PASSWORD: kaamdar
+      POSTGRES_DB: kaamdar
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kaamdar"]
+      interval: 5s
+      retries: 10
+volumes:
+  data:
