@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -13,7 +14,12 @@ import (
 type ClaimOptions struct {
 	Queues []string
 	Kinds  []string // empty means every kind
+	Worker string
+	Lease  time.Duration // how long the job stays with the worker; defaults to 30 seconds
 }
+
+// DefaultLease is the lease of a claim that does not ask for another.
+const DefaultLease = 30 * time.Second
 
 // Claim takes the oldest ready job that fits and marks it as running.
 // It reports false when there is nothing to do.
@@ -21,8 +27,13 @@ type ClaimOptions struct {
 // SKIP LOCKED makes workers that ask at the same moment take different jobs
 // instead of waiting for each other.
 func (s *Store) Claim(ctx context.Context, o ClaimOptions) (job.Job, bool, error) {
+	if o.Lease <= 0 {
+		o.Lease = DefaultLease
+	}
 	j, err := scan(s.db.QueryRow(ctx, `
-		UPDATE jobs SET state = 'running', attempts = attempts + 1
+		UPDATE jobs SET state = 'running', attempts = attempts + 1,
+			lease_owner = $3, lease_token = lease_token + 1,
+			lease_until = now() + make_interval(secs => $4)
 		WHERE id = (
 			SELECT id FROM jobs
 WHERE state = 'ready' AND queue = ANY($1) AND run_at <= now()
@@ -30,7 +41,7 @@ WHERE state = 'ready' AND queue = ANY($1) AND run_at <= now()
 			ORDER BY run_at, id
 			FOR UPDATE SKIP LOCKED
 			LIMIT 1)
-RETURNING `+columns, o.Queues, append([]string{}, o.Kinds...)))
+RETURNING `+columns, o.Queues, append([]string{}, o.Kinds...), o.Worker, o.Lease.Seconds()))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job.Job{}, false, nil
 	}

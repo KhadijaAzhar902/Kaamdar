@@ -37,4 +37,7 @@ type Job struct {
 	CreatedAt   time.Time
 	FinishedAt  *time.Time
 	LastError   string
+	LeaseOwner  string     // the worker that runs or last ran the job
+	LeaseToken  int64      // proves which claim a result belongs to
+	LeaseUntil  *time.Time // only while running
 }

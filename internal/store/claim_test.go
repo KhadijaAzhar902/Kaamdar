@@ -47,3 +47,18 @@ func TestClaimOnlyKnownKinds(t *testing.T) {
 		t.Errorf("got %+v, %v, %v", j, ok, err)
 	}
 }
+
+func TestClaimGivesALease(t *testing.T) {
+	s := newStore(t)
+	added := enqueue(t, s, job.New{})
+	j, _, err := s.Claim(context.Background(), ClaimOptions{Queues: []string{job.DefaultQueue}, Worker: "w1", Lease: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.LeaseOwner != "w1" || j.LeaseToken != added.LeaseToken+1 || j.LeaseUntil == nil {
+		t.Fatalf("got %+v", j)
+	}
+	if left := time.Until(*j.LeaseUntil); left < 50*time.Second || left > 70*time.Second {
+		t.Errorf("lease ends in %v", left)
+	}
+}

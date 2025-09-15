@@ -19,12 +19,13 @@ type Store struct {
 // New returns a store on a migrated database.
 func New(db *pgxpool.Pool) *Store { return &Store{db: db} }
 
-const columns = `id, queue, kind, payload, state, attempts, max_attempts, run_at, created_at, finished_at, last_error`
+const columns = `id, queue, kind, payload, state, attempts, max_attempts, run_at, created_at, finished_at, last_error,
+	lease_owner, lease_token, lease_until`
 
 func scan(row pgx.Row) (job.Job, error) {
 	var j job.Job
 	err := row.Scan(&j.ID, &j.Queue, &j.Kind, &j.Payload, &j.State, &j.Attempts, &j.MaxAttempts,
-		&j.RunAt, &j.CreatedAt, &j.FinishedAt, &j.LastError)
+		&j.RunAt, &j.CreatedAt, &j.FinishedAt, &j.LastError, &j.LeaseOwner, &j.LeaseToken, &j.LeaseUntil)
 	return j, err
 }
 
