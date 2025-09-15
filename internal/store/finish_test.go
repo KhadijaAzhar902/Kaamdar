@@ -29,7 +29,7 @@ func TestComplete(t *testing.T) {
 	if done.State != job.Done || done.FinishedAt == nil {
 		t.Errorf("got %+v", done)
 	}
-	if err := s.Complete(context.Background(), running); !errors.Is(err, ErrNotRunning) {
+	if err := s.Complete(context.Background(), running); !errors.Is(err, ErrLeaseLost) {
 		t.Errorf("completing twice: err = %v", err)
 	}
 }
@@ -47,5 +47,22 @@ func TestFailKeepsTheReason(t *testing.T) {
 	}
 	if len(failed.LastError) > maxError+3 {
 		t.Errorf("error has %d bytes", len(failed.LastError))
+	}
+}
+
+func TestAnOldTokenCannotWrite(t *testing.T) {
+	s := newStore(t)
+	enqueue(t, s, job.New{})
+	running, _ := claim(t, s)
+	stale := running
+	stale.LeaseToken--
+	if err := s.Complete(context.Background(), stale); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("complete: %v", err)
+	}
+	if err := s.Fail(context.Background(), stale, "late"); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("fail: %v", err)
+	}
+	if got := get(t, s, running.ID); got.State != job.Running {
+		t.Errorf("state = %s", got.State)
 	}
 }

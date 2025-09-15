@@ -8,19 +8,23 @@ import (
 	"kaamdar/internal/job"
 )
 
-// ErrNotRunning is returned when a result arrives for a job that is not running.
-var ErrNotRunning = errors.New("job is not running")
+// ErrLeaseLost is returned when a worker writes about a job that is no longer
+// its own: the job is finished, was taken over, or was changed by a person.
+var ErrLeaseLost = errors.New("the lease on the job is lost")
+
+// held is the condition under which the worker that claimed $1 with token $2 may still write.
+const held = `id = $1 AND lease_token = $2 AND state = 'running'`
 
 // Fail gives up on a running job and records why.
 func (s *Store) Fail(ctx context.Context, j job.Job, reason string) error {
 	tag, err := s.db.Exec(ctx, `
-		UPDATE jobs SET state = 'failed', finished_at = now(), last_error = $2
-		WHERE id = $1 AND state = 'running'`, j.ID, clip(reason))
+		UPDATE jobs SET state = 'failed', finished_at = now(), last_error = $3, lease_until = NULL
+		WHERE `+held, j.ID, j.LeaseToken, clip(reason))
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return ErrNotRunning
+		return ErrLeaseLost
 	}
 	return nil
 }
@@ -39,13 +43,13 @@ func clip(s string) string {
 // Complete marks a running job as done.
 func (s *Store) Complete(ctx context.Context, j job.Job) error {
 	tag, err := s.db.Exec(ctx, `
-		UPDATE jobs SET state = 'done', finished_at = now(), last_error = ''
-		WHERE id = $1 AND state = 'running'`, j.ID)
+		UPDATE jobs SET state = 'done', finished_at = now(), last_error = '', lease_until = NULL
+		WHERE `+held, j.ID, j.LeaseToken)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return ErrNotRunning
+		return ErrLeaseLost
 	}
 	return nil
 }
