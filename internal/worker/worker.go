@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"kaamdar/internal/job"
@@ -17,7 +18,11 @@ type Worker struct {
 	Registry *Registry
 	Queues   []string      // defaults to the default queue
 	Poll     time.Duration // how long to wait when there is nothing to do
+	ID       string        // defaults to host, process and a random part
+	Lease    time.Duration // defaults to store.DefaultLease
 	Logger   *slog.Logger  // defaults to slog.Default()
+
+	once sync.Once
 }
 
 func (w *Worker) queues() []string {
@@ -66,7 +71,9 @@ func (w *Worker) RunOne(ctx context.Context) (bool, error) {
 	if len(kinds) == 0 {
 		return false, nil
 	}
-	j, ok, err := w.Store.Claim(ctx, store.ClaimOptions{Queues: w.queues(), Kinds: kinds})
+	j, ok, err := w.Store.Claim(ctx, store.ClaimOptions{
+		Queues: w.queues(), Kinds: kinds, Worker: w.id(), Lease: w.lease(),
+	})
 	if err != nil || !ok {
 		return false, err
 	}
