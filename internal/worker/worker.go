@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"runtime/debug"
@@ -83,12 +84,35 @@ func (w *Worker) RunOne(ctx context.Context) (bool, error) {
 func (w *Worker) run(ctx context.Context, j job.Job) error {
 	handler, _ := w.Registry.Lookup(j.Kind)
 	log := w.log().With("job", j.ID, "kind", j.Kind, "attempt", j.Attempts)
-	if err := call(ctx, handler, j); err != nil {
+	work, lost := context.WithCancelCause(ctx)
+	beating, stop := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		w.heartbeat(beating, j, lost)
+	}()
+	err := call(work, handler, j)
+	stop()
+	<-stopped
+	cause := context.Cause(work)
+	lost(nil)
+
+	switch {
+	case errors.Is(cause, store.ErrLeaseLost):
+		log.Warn("job was taken away, result dropped")
+		return nil
+	case err != nil:
 		log.Warn("job failed", "error", err)
-		return w.Store.Fail(ctx, j, err.Error())
+		err = w.Store.Fail(ctx, j, err.Error())
+	default:
+		log.Info("job done")
+		err = w.Store.Complete(ctx, j)
 	}
-	log.Info("job done")
-	return w.Store.Complete(ctx, j)
+	if errors.Is(err, store.ErrLeaseLost) {
+		log.Warn("job was taken away, result dropped")
+		return nil
+	}
+	return err
 }
 
 // call runs a handler and turns a panic into an ordinary failure, so that one
