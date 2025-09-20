@@ -49,7 +49,17 @@ func (w *Worker) Run(ctx context.Context) error {
 	if poll <= 0 {
 		poll = defaultPoll
 	}
+	var rescued time.Time
 	for ctx.Err() == nil {
+		// Every worker looks for abandoned jobs, so no separate process is needed
+		if time.Since(rescued) >= w.lease()/2 {
+			rescued = time.Now()
+			if moved, err := w.Store.Rescue(ctx); err != nil {
+				w.log().Error("rescue", "error", err)
+			} else if moved > 0 {
+				w.log().Warn("took back abandoned jobs", "jobs", moved)
+			}
+		}
 		ran, err := w.RunOne(context.WithoutCancel(ctx))
 		if err != nil {
 			// The database may be restarting. Try again instead of giving up.
