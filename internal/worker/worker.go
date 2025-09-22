@@ -21,7 +21,9 @@ type Worker struct {
 	Poll     time.Duration // how long to wait when there is nothing to do
 	ID       string        // defaults to host, process and a random part
 	Lease    time.Duration // defaults to store.DefaultLease
-	Logger   *slog.Logger  // defaults to slog.Default()
+
+	Concurrency int          // how many jobs to run at once, at least 1
+	Logger      *slog.Logger // defaults to slog.Default()
 
 	once sync.Once
 }
@@ -38,42 +40,6 @@ func (w *Worker) log() *slog.Logger {
 		return slog.Default()
 	}
 	return w.Logger
-}
-
-const defaultPoll = time.Second
-
-// Run takes one job after another until ctx is cancelled. A job that has
-// already started is finished first.
-func (w *Worker) Run(ctx context.Context) error {
-	poll := w.Poll
-	if poll <= 0 {
-		poll = defaultPoll
-	}
-	var rescued time.Time
-	for ctx.Err() == nil {
-		// Every worker looks for abandoned jobs, so no separate process is needed
-		if time.Since(rescued) >= w.lease()/2 {
-			rescued = time.Now()
-			if moved, err := w.Store.Rescue(ctx); err != nil {
-				w.log().Error("rescue", "error", err)
-			} else if moved > 0 {
-				w.log().Warn("took back abandoned jobs", "jobs", moved)
-			}
-		}
-		ran, err := w.RunOne(context.WithoutCancel(ctx))
-		if err != nil {
-			// The database may be restarting. Try again instead of giving up.
-			w.log().Error("work", "error", err)
-		}
-		if ran && err == nil {
-			continue
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(poll):
-		}
-	}
-	return nil
 }
 
 // RunOne claims one job and runs it. It reports false when there was no job.
