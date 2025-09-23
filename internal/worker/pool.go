@@ -2,16 +2,33 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
 
-const defaultPoll = time.Second
+const (
+	defaultPoll  = time.Second
+	defaultGrace = 30 * time.Second
+)
+
+// errShutdown is why a handler is cancelled when the worker runs out of patience.
+var errShutdown = errors.New("the worker is shutting down")
 
 // Run works through the queue until ctx is cancelled. Jobs that have already
-// started are finished before it returns.
+// started get Grace to finish. What is still running then is cancelled and
+// goes back to the queue.
 func (w *Worker) Run(ctx context.Context) error {
-	running := context.WithoutCancel(ctx)
+	running, abort := context.WithCancelCause(context.WithoutCancel(ctx))
+	defer abort(nil)
+	grace := w.Grace
+	if grace <= 0 {
+		grace = defaultGrace
+	}
+	patience := context.AfterFunc(ctx, func() {
+		time.AfterFunc(grace, func() { abort(errShutdown) })
+	})
+	defer patience()
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {

@@ -22,8 +22,9 @@ type Worker struct {
 	ID       string        // defaults to host, process and a random part
 	Lease    time.Duration // defaults to store.DefaultLease
 
-	Concurrency int          // how many jobs to run at once, at least 1
-	Logger      *slog.Logger // defaults to slog.Default()
+	Concurrency int           // how many jobs to run at once, at least 1
+	Grace       time.Duration // time for running jobs to finish at shutdown; defaults to 30 seconds
+	Logger      *slog.Logger  // defaults to slog.Default()
 
 	once sync.Once
 }
@@ -60,8 +61,9 @@ func (w *Worker) RunOne(ctx context.Context) (bool, error) {
 func (w *Worker) run(ctx context.Context, j job.Job) error {
 	handler, _ := w.Registry.Lookup(j.Kind)
 	log := w.log().With("job", j.ID, "kind", j.Kind, "attempt", j.Attempts)
+	save := context.WithoutCancel(ctx) // results are written even during a shutdown
 	work, lost := context.WithCancelCause(ctx)
-	beating, stop := context.WithCancel(ctx)
+	beating, stop := context.WithCancel(save)
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
@@ -77,12 +79,15 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	case errors.Is(cause, store.ErrLeaseLost):
 		log.Warn("job was taken away, result dropped")
 		return nil
+	case err != nil && errors.Is(cause, errShutdown):
+		log.Warn("job interrupted by shutdown, back in the queue")
+		err = w.Store.Release(save, j)
 	case err != nil:
 		log.Warn("job failed", "error", err)
-		err = w.Store.Fail(ctx, j, err.Error())
+		err = w.Store.Fail(save, j, err.Error())
 	default:
 		log.Info("job done")
-		err = w.Store.Complete(ctx, j)
+		err = w.Store.Complete(save, j)
 	}
 	if errors.Is(err, store.ErrLeaseLost) {
 		log.Warn("job was taken away, result dropped")

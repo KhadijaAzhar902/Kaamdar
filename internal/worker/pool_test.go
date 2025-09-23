@@ -42,3 +42,29 @@ func TestRunsSeveralJobsAtOnce(t *testing.T) {
 		t.Errorf("finished = %d", finished.Load())
 	}
 }
+
+func TestShutdownGivesBackAJobThatTakesTooLong(t *testing.T) {
+	w, s := newWorker(t)
+	w.Poll, w.Grace = 10*time.Millisecond, 100*time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w.Registry.Handle("forever", func(work context.Context, _ job.Job) error {
+		cancel()
+		<-work.Done()
+		return work.Err()
+	})
+	added := add(t, s, job.New{Kind: "forever"})
+	done := make(chan error)
+	go func() { done <- w.Run(ctx) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the worker did not stop")
+	}
+	if j := expect(t, s, added.ID, job.Ready); j.Attempts != 0 {
+		t.Errorf("attempts = %d", j.Attempts)
+	}
+}
