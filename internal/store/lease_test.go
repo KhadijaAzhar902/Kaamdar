@@ -60,3 +60,15 @@ func TestRescue(t *testing.T) {
 		t.Errorf("the silent worker could still complete: %v", err)
 	}
 }
+
+func TestReleaseDoesNotCountTheAttempt(t *testing.T) {
+	s := newStore(t)
+	enqueue(t, s, job.New{})
+	running, _ := claim(t, s)
+	if err := s.Release(context.Background(), running); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, s, running.ID); got.State != job.Ready || got.Attempts != 0 {
+		t.Errorf("got %s after %d attempts", got.State, got.Attempts)
+	}
+}

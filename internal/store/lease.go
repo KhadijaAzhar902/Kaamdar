@@ -37,3 +37,18 @@ func (s *Store) Rescue(ctx context.Context) (int, error) {
 			FOR UPDATE SKIP LOCKED)`)
 	return int(tag.RowsAffected()), err
 }
+
+// Release gives a job back to the queue without counting the attempt, for a
+// worker that has to stop before the job is finished.
+func (s *Store) Release(ctx context.Context, j job.Job) error {
+	tag, err := s.db.Exec(ctx, `
+		UPDATE jobs SET state = 'ready', attempts = attempts - 1, lease_until = NULL
+		WHERE `+held, j.ID, j.LeaseToken)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrLeaseLost
+	}
+	return nil
+}
