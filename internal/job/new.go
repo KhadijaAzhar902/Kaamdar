@@ -27,7 +27,8 @@ type New struct {
 	Queue       string
 	Payload     json.RawMessage
 	MaxAttempts int
-	RunAt       time.Time // zero means now
+	RunAt       time.Time     // zero means now
+	Timeout     time.Duration // limit of one attempt, 0 means none
 }
 
 // ErrInvalid is wrapped by every error about the content of a new job.
@@ -45,6 +46,8 @@ func (n *New) Normalize() error {
 		n.MaxAttempts = DefaultMaxAttempts
 	}
 	switch {
+	case n.Timeout < 0 || n.Timeout > 24*time.Hour:
+		return fmt.Errorf("%w: timeout must be between 0 and 24 hours", ErrInvalid)
 	case !ValidName(n.Kind):
 		return fmt.Errorf("%w: kind %q must be 1 to 64 of a-z 0-9 _ . -", ErrInvalid, n.Kind)
 	case !ValidName(n.Queue):

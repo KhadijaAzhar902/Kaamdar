@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,12 +21,14 @@ type Store struct {
 func New(db *pgxpool.Pool) *Store { return &Store{db: db} }
 
 const columns = `id, queue, kind, payload, state, attempts, max_attempts, run_at, created_at, finished_at, last_error,
-	lease_owner, lease_token, lease_until`
+lease_owner, lease_token, lease_until, timeout_ms`
 
 func scan(row pgx.Row) (job.Job, error) {
 	var j job.Job
+	var timeout int64
 	err := row.Scan(&j.ID, &j.Queue, &j.Kind, &j.Payload, &j.State, &j.Attempts, &j.MaxAttempts,
-		&j.RunAt, &j.CreatedAt, &j.FinishedAt, &j.LastError, &j.LeaseOwner, &j.LeaseToken, &j.LeaseUntil)
+		&j.RunAt, &j.CreatedAt, &j.FinishedAt, &j.LastError, &j.LeaseOwner, &j.LeaseToken, &j.LeaseUntil, &timeout)
+	j.Timeout = time.Duration(timeout) * time.Millisecond
 	return j, err
 }
 
@@ -39,7 +42,7 @@ func (s *Store) Enqueue(ctx context.Context, n job.New) (job.Job, error) {
 		runAt = n.RunAt
 	}
 	return scan(s.db.QueryRow(ctx, `
-		INSERT INTO jobs (queue, kind, payload, max_attempts, run_at)
-		VALUES ($1, $2, $3, $4, coalesce($5, now()))
-		RETURNING `+columns, n.Queue, n.Kind, n.Payload, n.MaxAttempts, runAt))
+		INSERT INTO jobs (queue, kind, payload, max_attempts, run_at, timeout_ms)
+		VALUES ($1, $2, $3, $4, coalesce($5, now()), $6)
+		RETURNING `+columns, n.Queue, n.Kind, n.Payload, n.MaxAttempts, runAt, n.Timeout.Milliseconds()))
 }

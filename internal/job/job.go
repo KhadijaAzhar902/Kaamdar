@@ -34,6 +34,7 @@ type Job struct {
 	Attempts    int
 	MaxAttempts int
 	RunAt       time.Time
+	Timeout     time.Duration // limit of one attempt, 0 means none
 	CreatedAt   time.Time
 	FinishedAt  *time.Time
 	LastError   string

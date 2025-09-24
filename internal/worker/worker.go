@@ -69,7 +69,16 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 		defer close(stopped)
 		w.heartbeat(beating, j, lost)
 	}()
-	err := call(work, handler, j)
+	limited, cancel := work, context.CancelFunc(func() {})
+	if j.Timeout > 0 {
+		limited, cancel = context.WithTimeout(work, j.Timeout)
+	}
+	err := call(limited, handler, j)
+	// Compare the clock too: a busy machine may not have run the timer yet
+	if deadline, ok := limited.Deadline(); ok && err == nil && !time.Now().Before(deadline) {
+		err = fmt.Errorf("the attempt took longer than %v", j.Timeout)
+	}
+	cancel()
 	stop()
 	<-stopped
 	cause := context.Cause(work)

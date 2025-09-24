@@ -34,13 +34,15 @@ func (a app) enqueue(ctx context.Context, args []string) error {
 	queue := f.String("queue", job.DefaultQueue, "queue to add the job to")
 	attempts := f.Int("attempts", job.DefaultMaxAttempts, "how often to try")
 	delay := f.Duration("delay", 0, "wait this long before the first attempt")
+	timeout := f.Duration("timeout", 0, "limit of one attempt")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() < 1 || f.NArg() > 2 {
 		return errors.New("usage: kaamdar enqueue [flags] <kind> [json]")
 	}
-	n := job.New{Kind: f.Arg(0), Queue: *queue, MaxAttempts: *attempts, Payload: json.RawMessage(f.Arg(1))}
+	n := job.New{Kind: f.Arg(0), Queue: *queue, MaxAttempts: *attempts, Payload: json.RawMessage(f.Arg(1)),
+		Timeout: *timeout}
 	if *delay > 0 {
 		n.RunAt = time.Now().Add(*delay)
 	}
