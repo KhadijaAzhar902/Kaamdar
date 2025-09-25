@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 )
@@ -30,7 +31,12 @@ func (w *Worker) Run(ctx context.Context) error {
 	})
 	defer patience()
 	var wg sync.WaitGroup
-	wg.Add(1)
+	wake := make(chan struct{}, max(w.Concurrency, 1))
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		w.listen(ctx, wake)
+	}()
 	go func() {
 		defer wg.Done()
 		w.rescue(ctx)
@@ -39,7 +45,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			w.loop(ctx, running)
+			w.loop(ctx, running, wake)
 		}()
 	}
 	wg.Wait()
@@ -47,7 +53,7 @@ func (w *Worker) Run(ctx context.Context) error {
 }
 
 // loop claims and runs jobs, one at a time.
-func (w *Worker) loop(ctx, running context.Context) {
+func (w *Worker) loop(ctx, running context.Context, wake <-chan struct{}) {
 	poll := w.Poll
 	if poll <= 0 {
 		poll = defaultPoll
@@ -63,7 +69,30 @@ func (w *Worker) loop(ctx, running context.Context) {
 		}
 		select {
 		case <-ctx.Done():
+		case <-wake:
 		case <-time.After(poll):
+		}
+	}
+}
+
+// listen wakes the idle loops as soon as a job arrives in one of the queues.
+func (w *Worker) listen(ctx context.Context, wake chan<- struct{}) {
+	for ctx.Err() == nil {
+		err := w.Store.Listen(ctx, func(queue string) {
+			if queue != "" && !slices.Contains(w.queues(), queue) {
+				return
+			}
+			select {
+			case wake <- struct{}{}:
+			default: // every loop already has a reason to look
+			}
+		})
+		if ctx.Err() == nil {
+			w.log().Warn("listen for new jobs", "error", err)
+			select {
+			case <-ctx.Done():
+			case <-time.After(5 * time.Second):
+			}
 		}
 	}
 }

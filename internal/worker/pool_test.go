@@ -68,3 +68,26 @@ func TestShutdownGivesBackAJobThatTakesTooLong(t *testing.T) {
 		t.Errorf("attempts = %d", j.Attempts)
 	}
 }
+
+func TestAnIdleWorkerStartsANewJobAtOnce(t *testing.T) {
+	w, s := newWorker(t)
+	w.Poll = time.Hour // only a notification can wake it
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ran := make(chan struct{})
+	w.Registry.Handle("now", func(context.Context, job.Job) error {
+		close(ran)
+		return nil
+	})
+	done := make(chan error)
+	go func() { done <- w.Run(ctx) }()
+	time.Sleep(300 * time.Millisecond)
+	add(t, s, job.New{Kind: "now"})
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Error("the job was not started")
+	}
+	cancel()
+	<-done
+}

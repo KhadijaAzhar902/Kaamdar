@@ -41,8 +41,12 @@ func (s *Store) Enqueue(ctx context.Context, n job.New) (job.Job, error) {
 	if !n.RunAt.IsZero() {
 		runAt = n.RunAt
 	}
+	// The notification is only delivered once the job is committed
 	return scan(s.db.QueryRow(ctx, `
-		INSERT INTO jobs (queue, kind, payload, max_attempts, run_at, timeout_ms)
-		VALUES ($1, $2, $3, $4, coalesce($5, now()), $6)
-		RETURNING `+columns, n.Queue, n.Kind, n.Payload, n.MaxAttempts, runAt, n.Timeout.Milliseconds()))
+		WITH added AS (
+			INSERT INTO jobs (queue, kind, payload, max_attempts, run_at, timeout_ms)
+			VALUES ($1, $2, $3, $4, coalesce($5, now()), $6)
+			RETURNING `+columns+`)
+		SELECT added.* FROM added, pg_notify($7, added.queue)`,
+		n.Queue, n.Kind, n.Payload, n.MaxAttempts, runAt, n.Timeout.Milliseconds(), channel))
 }
