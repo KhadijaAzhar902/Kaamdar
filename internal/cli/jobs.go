@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"kaamdar/internal/db"
 	"kaamdar/internal/job"
 	"kaamdar/internal/store"
 )
@@ -26,6 +27,9 @@ func (a app) withStore(ctx context.Context, fn func(*store.Store) error) error {
 		return err
 	}
 	defer pool.Close()
+	if err := db.Check(ctx, pool); err != nil {
+		return err
+	}
 	return fn(store.New(pool))
 }
 
