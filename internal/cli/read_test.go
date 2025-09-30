@@ -15,6 +15,9 @@ func TestListAndShow(t *testing.T) {
 		t.Errorf("list: %q", out)
 	}
 	_, out, _ = kaamdar("show", "1")
+	if !strings.Contains(out, "history:") {
+		t.Errorf("no history: %q", out)
+	}
 	if !strings.Contains(out, "job 1: ready") || !strings.Contains(out, `{"name": "Hira"}`) {
 		t.Errorf("show: %q", out)
 	}

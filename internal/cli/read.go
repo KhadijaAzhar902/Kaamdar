@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -69,6 +70,15 @@ func (a app) show(ctx context.Context, args []string) error {
 			j.ID, j.State, j.Kind, j.Queue, j.Attempts, j.MaxAttempts, j.Payload)
 		if j.LastError != "" {
 			fmt.Fprintf(a.stdout, "error:    %s\n", j.LastError)
+		}
+		events, err := s.Events(ctx, j.ID)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(a.stdout, "\nhistory:")
+		for _, e := range events {
+			line := fmt.Sprintf("  %s  %-9s attempt %d  %s", e.At.Format(time.TimeOnly), e.State, e.Attempt, e.Worker)
+			fmt.Fprintln(a.stdout, strings.TrimRight(line, " "))
 		}
 		return nil
 	})
