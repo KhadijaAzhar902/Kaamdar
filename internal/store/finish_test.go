@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"kaamdar/internal/job"
 )
@@ -64,5 +65,21 @@ func TestAnOldTokenCannotWrite(t *testing.T) {
 	}
 	if got := get(t, s, running.ID); got.State != job.Running {
 		t.Errorf("state = %s", got.State)
+	}
+}
+
+func TestRetryWaitsBeforeTheNextAttempt(t *testing.T) {
+	s := newStore(t)
+	enqueue(t, s, job.New{})
+	running, _ := claim(t, s)
+	if err := s.Retry(context.Background(), running, "busy", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	got := get(t, s, running.ID)
+	if got.State != job.Ready || got.LastError != "busy" || time.Until(got.RunAt) < 50*time.Minute {
+		t.Errorf("got %+v", got)
+	}
+	if _, ok := claim(t, s); ok {
+		t.Error("claimed before its time")
 	}
 }

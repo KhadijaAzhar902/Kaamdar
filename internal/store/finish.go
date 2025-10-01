@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"kaamdar/internal/job"
 )
@@ -45,6 +46,21 @@ func (s *Store) Complete(ctx context.Context, j job.Job) error {
 	tag, err := s.db.Exec(ctx, `
 		UPDATE jobs SET state = 'done', finished_at = now(), last_error = '', lease_until = NULL
 		WHERE `+held, j.ID, j.LeaseToken)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrLeaseLost
+	}
+	return nil
+}
+
+// Retry puts a failed job back into the queue, to run again after the delay.
+func (s *Store) Retry(ctx context.Context, j job.Job, reason string, delay time.Duration) error {
+	tag, err := s.db.Exec(ctx, `
+		UPDATE jobs SET state = 'ready', last_error = $3, lease_until = NULL,
+			run_at = now() + make_interval(secs => $4)
+		WHERE `+held, j.ID, j.LeaseToken, clip(reason), delay.Seconds())
 	if err != nil {
 		return err
 	}
