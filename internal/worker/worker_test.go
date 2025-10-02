@@ -79,7 +79,7 @@ func TestRunOne(t *testing.T) {
 func TestRunOneRecordsAFailure(t *testing.T) {
 	w, s := newWorker(t)
 	w.Registry.Handle("pay", func(context.Context, job.Job) error { return errors.New("card declined") })
-	added := add(t, s, job.New{Kind: "pay"})
+	added := add(t, s, job.New{Kind: "pay", MaxAttempts: 1})
 	runOne(t, w)
 	if j := expect(t, s, added.ID, job.Failed); j.LastError != "card declined" {
 		t.Errorf("error = %q", j.LastError)
@@ -98,7 +98,7 @@ func TestWorkerWithoutHandlersTakesNothing(t *testing.T) {
 func TestAPanicFailsOnlyItsJob(t *testing.T) {
 	w, s := newWorker(t)
 	w.Registry.Handle("boom", func(context.Context, job.Job) error { panic("out of cheese") })
-	added := add(t, s, job.New{Kind: "boom"})
+	added := add(t, s, job.New{Kind: "boom", MaxAttempts: 1})
 	runOne(t, w)
 	if j := expect(t, s, added.ID, job.Failed); !strings.HasPrefix(j.LastError, "handler panicked: out of cheese") {
 		t.Errorf("error = %q", j.LastError)

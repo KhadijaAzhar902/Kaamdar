@@ -20,8 +20,8 @@ func TestAnAttemptThatTakesTooLongFails(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 		return nil
 	})
-	slow := add(t, s, job.New{Kind: "slow", Timeout: 50 * time.Millisecond})
-	deaf := add(t, s, job.New{Kind: "deaf", Timeout: 50 * time.Millisecond})
+	slow := add(t, s, job.New{Kind: "slow", Timeout: 50 * time.Millisecond, MaxAttempts: 1})
+	deaf := add(t, s, job.New{Kind: "deaf", Timeout: 50 * time.Millisecond, MaxAttempts: 1})
 	runOne(t, w)
 	runOne(t, w)
 	expect(t, s, slow.ID, job.Failed)

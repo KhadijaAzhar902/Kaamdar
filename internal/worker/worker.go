@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"kaamdar/internal/job"
+	"kaamdar/internal/retry"
 	"kaamdar/internal/store"
 )
 
@@ -22,6 +23,7 @@ type Worker struct {
 	ID       string        // defaults to host, process and a random part
 	Lease    time.Duration // defaults to store.DefaultLease
 
+	Backoff     retry.Policy  // wait between attempts; defaults to retry.Default
 	Concurrency int           // how many jobs to run at once, at least 1
 	Grace       time.Duration // time for running jobs to finish at shutdown; defaults to 30 seconds
 	Logger      *slog.Logger  // defaults to slog.Default()
@@ -91,6 +93,10 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	case err != nil && errors.Is(cause, errShutdown):
 		log.Warn("job interrupted by shutdown, back in the queue")
 		err = w.Store.Release(save, j)
+	case err != nil && j.Attempts < j.MaxAttempts:
+		delay := w.Backoff.Delay(j.Attempts)
+		log.Warn("attempt failed, will retry", "error", err, "delay", delay)
+		err = w.Store.Retry(save, j, err.Error(), delay)
 	case err != nil:
 		log.Warn("job failed", "error", err)
 		err = w.Store.Fail(save, j, err.Error())
