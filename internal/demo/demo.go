@@ -19,10 +19,10 @@ func Register(r *worker.Registry, log *slog.Logger) {
 	r.Handle("greet", func(_ context.Context, j job.Job) error {
 		var p struct{ Name string }
 		if err := json.Unmarshal(j.Payload, &p); err != nil {
-			return err
+			return worker.Permanent(err)
 		}
 		if p.Name == "" {
-			return errors.New("name is missing")
+			return worker.Permanent(errors.New("name is missing"))
 		}
 		log.Info(fmt.Sprintf("Assalam-o-alaikum, %s!", p.Name))
 		return nil
