@@ -30,3 +30,11 @@ func (s *Store) change(ctx context.Context, id int64, update string) error {
 	}
 	return nil
 }
+
+// RunAgain puts a failed or cancelled job back into the queue with all its
+// attempts.
+func (s *Store) RunAgain(ctx context.Context, id int64) error {
+	return s.change(ctx, id, `
+		UPDATE jobs SET state = 'ready', attempts = 0, run_at = now(), finished_at = NULL
+		WHERE id = $1 AND state IN ('failed', 'cancelled')`)
+}

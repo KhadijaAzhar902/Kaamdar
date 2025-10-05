@@ -32,3 +32,22 @@ func TestCancel(t *testing.T) {
 		t.Errorf("unknown job: %v", err)
 	}
 }
+
+func TestRunAgain(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	added := enqueue(t, s, job.New{})
+	if err := s.RunAgain(ctx, added.ID); !errors.Is(err, ErrState) {
+		t.Errorf("a waiting job: %v", err)
+	}
+	running, _ := claim(t, s)
+	if err := s.Fail(ctx, running, "no"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RunAgain(ctx, added.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, s, added.ID); got.State != job.Ready || got.Attempts != 0 || got.FinishedAt != nil {
+		t.Errorf("got %+v", got)
+	}
+}
