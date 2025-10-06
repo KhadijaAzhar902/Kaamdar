@@ -19,11 +19,13 @@ const Version = "0.0.0-dev"
 const usage = `usage: kaamdar <command>
 
 commands:
+  cancel    stop a job
   enqueue   add a job
   list      list jobs
   show      show one job
   worker    run jobs until stopped
   migrate   create or update the tables
+  retry     run a failed or cancelled job again
   version   print the version
 
 Set KAAMDAR_DATABASE_URL to the address of the PostgreSQL database.
@@ -59,6 +61,10 @@ func (a app) run(ctx context.Context, args []string) int {
 	case "version":
 		fmt.Fprintln(a.stdout, "kaamdar", Version)
 		return 0
+	case "cancel":
+		command = a.cancel
+	case "retry":
+		command = a.retry
 	case "enqueue":
 		command = a.enqueue
 	case "list":
