@@ -64,7 +64,12 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	handler, _ := w.Registry.Lookup(j.Kind)
 	log := w.log().With("job", j.ID, "kind", j.Kind, "attempt", j.Attempts)
 	save := context.WithoutCancel(ctx) // results are written even during a shutdown
-	work, lost := context.WithCancelCause(ctx)
+	saved, err := w.Store.Steps(save, j.ID)
+	if err != nil {
+		return err // the lease ends by itself and the job is tried again
+	}
+	work, lost := context.WithCancelCause(context.WithValue(ctx, runKey{},
+		&run{store: w.Store, job: j, saved: saved, seen: map[string]bool{}}))
 	beating, stop := context.WithCancel(save)
 	stopped := make(chan struct{})
 	go func() {
@@ -75,7 +80,7 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	if j.Timeout > 0 {
 		limited, cancel = context.WithTimeout(work, j.Timeout)
 	}
-	err := call(limited, handler, j)
+	err = call(limited, handler, j)
 	// Compare the clock too: a busy machine may not have run the timer yet
 	if deadline, ok := limited.Deadline(); ok && err == nil && !time.Now().Before(deadline) {
 		err = fmt.Errorf("the attempt took longer than %v", j.Timeout)
