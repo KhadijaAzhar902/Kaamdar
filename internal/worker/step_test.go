@@ -62,3 +62,24 @@ func TestStepOutsideAHandler(t *testing.T) {
 		t.Error("want an error")
 	}
 }
+
+func TestTheIdempotencyKeySurvivesARetry(t *testing.T) {
+	w, s := newWorker(t)
+	w.Backoff = retry.Policy{Base: time.Millisecond, Max: time.Millisecond}
+	var keys []string
+	w.Registry.Handle("pay", func(ctx context.Context, _ job.Job) error {
+		keys = append(keys, IdempotencyKey(ctx, "charge"))
+		if len(keys) == 1 {
+			return errors.New("timeout, did it go through?")
+		}
+		return nil
+	})
+	added := add(t, s, job.New{Kind: "pay"})
+	runOne(t, w)
+	time.Sleep(10 * time.Millisecond)
+	runOne(t, w)
+	expect(t, s, added.ID, job.Done)
+	if len(keys) != 2 || keys[0] != keys[1] || keys[0] == "" {
+		t.Errorf("keys = %q", keys)
+	}
+}

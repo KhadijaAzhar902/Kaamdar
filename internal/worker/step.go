@@ -62,3 +62,14 @@ func Step[T any](ctx context.Context, name string, fn func(context.Context) (T, 
 	}
 	return result, nil
 }
+
+// IdempotencyKey returns a name that stays the same when a step is repeated.
+// Pass it to a payment or message service that drops repeated requests, so that
+// the action happens once even if the step runs twice.
+func IdempotencyKey(ctx context.Context, step string) string {
+	r, ok := ctx.Value(runKey{}).(*run)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("kaamdar-%d-%s", r.job.ID, step)
+}
