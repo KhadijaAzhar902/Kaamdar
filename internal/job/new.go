@@ -29,6 +29,7 @@ type New struct {
 	MaxAttempts int
 	RunAt       time.Time     // zero means now
 	Timeout     time.Duration // limit of one attempt, 0 means none
+	UniqueKey   string        // if a job of the queue has this key, no second one is added
 }
 
 // ErrInvalid is wrapped by every error about the content of a new job.
@@ -46,6 +47,8 @@ func (n *New) Normalize() error {
 		n.MaxAttempts = DefaultMaxAttempts
 	}
 	switch {
+	case len(n.UniqueKey) > 200:
+		return fmt.Errorf("%w: unique key is longer than 200 bytes", ErrInvalid)
 	case n.Timeout < 0 || n.Timeout > 24*time.Hour:
 		return fmt.Errorf("%w: timeout must be between 0 and 24 hours", ErrInvalid)
 	case !ValidName(n.Kind):

@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -32,7 +33,11 @@ func scan(row pgx.Row) (job.Job, error) {
 	return j, err
 }
 
-// Enqueue adds a job and returns it.
+// ErrDuplicate comes with the job that already has the unique key.
+var ErrDuplicate = errors.New("a job with this unique key exists")
+
+// Enqueue adds a job and returns it. When the unique key is taken, it returns
+// the existing job together with ErrDuplicate.
 func (s *Store) Enqueue(ctx context.Context, n job.New) (job.Job, error) {
 	if err := n.Normalize(); err != nil {
 		return job.Job{}, err
@@ -42,11 +47,21 @@ func (s *Store) Enqueue(ctx context.Context, n job.New) (job.Job, error) {
 		runAt = n.RunAt
 	}
 	// The notification is only delivered once the job is committed
-	return scan(s.db.QueryRow(ctx, `
+	added, err := scan(s.db.QueryRow(ctx, `
 		WITH added AS (
-			INSERT INTO jobs (queue, kind, payload, max_attempts, run_at, timeout_ms)
-			VALUES ($1, $2, $3, $4, coalesce($5, now()), $6)
+			INSERT INTO jobs (queue, kind, payload, max_attempts, run_at, timeout_ms, unique_key)
+			VALUES ($1, $2, $3, $4, coalesce($5, now()), $6, nullif($8, ''))
+			ON CONFLICT (queue, unique_key) DO NOTHING
 			RETURNING `+columns+`)
 		SELECT added.* FROM added, pg_notify($7, added.queue)`,
-		n.Queue, n.Kind, n.Payload, n.MaxAttempts, runAt, n.Timeout.Milliseconds(), channel))
+		n.Queue, n.Kind, n.Payload, n.MaxAttempts, runAt, n.Timeout.Milliseconds(), channel, n.UniqueKey))
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return added, err
+	}
+	existing, err := scan(s.db.QueryRow(ctx,
+		`SELECT `+columns+` FROM jobs WHERE queue = $1 AND unique_key = $2`, n.Queue, n.UniqueKey))
+	if err != nil {
+		return job.Job{}, err
+	}
+	return existing, ErrDuplicate
 }

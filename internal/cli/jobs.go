@@ -39,6 +39,7 @@ func (a app) enqueue(ctx context.Context, args []string) error {
 	attempts := f.Int("attempts", job.DefaultMaxAttempts, "how often to try")
 	delay := f.Duration("delay", 0, "wait this long before the first attempt")
 	timeout := f.Duration("timeout", 0, "limit of one attempt")
+	key := f.String("key", "", "add the job only once for this key")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -46,12 +47,16 @@ func (a app) enqueue(ctx context.Context, args []string) error {
 		return errors.New("usage: kaamdar enqueue [flags] <kind> [json]")
 	}
 	n := job.New{Kind: f.Arg(0), Queue: *queue, MaxAttempts: *attempts, Payload: json.RawMessage(f.Arg(1)),
-		Timeout: *timeout}
+		Timeout: *timeout, UniqueKey: *key}
 	if *delay > 0 {
 		n.RunAt = time.Now().Add(*delay)
 	}
 	return a.withStore(ctx, func(s *store.Store) error {
 		j, err := s.Enqueue(ctx, n)
+		if errors.Is(err, store.ErrDuplicate) {
+			fmt.Fprintf(a.stdout, "job %d already has this key\n", j.ID)
+			return nil
+		}
 		if err != nil {
 			return err
 		}
