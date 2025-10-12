@@ -39,6 +39,10 @@ var ErrDuplicate = errors.New("a job with this unique key exists")
 // Enqueue adds a job and returns it. When the unique key is taken, it returns
 // the existing job together with ErrDuplicate.
 func (s *Store) Enqueue(ctx context.Context, n job.New) (job.Job, error) {
+	return insert(ctx, s.db, n)
+}
+
+func insert(ctx context.Context, db querier, n job.New) (job.Job, error) {
 	if err := n.Normalize(); err != nil {
 		return job.Job{}, err
 	}
@@ -47,7 +51,7 @@ func (s *Store) Enqueue(ctx context.Context, n job.New) (job.Job, error) {
 		runAt = n.RunAt
 	}
 	// The notification is only delivered once the job is committed
-	added, err := scan(s.db.QueryRow(ctx, `
+	added, err := scan(db.QueryRow(ctx, `
 		WITH added AS (
 			INSERT INTO jobs (queue, kind, payload, max_attempts, run_at, timeout_ms, unique_key)
 			VALUES ($1, $2, $3, $4, coalesce($5, now()), $6, nullif($8, ''))
@@ -58,7 +62,7 @@ func (s *Store) Enqueue(ctx context.Context, n job.New) (job.Job, error) {
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return added, err
 	}
-	existing, err := scan(s.db.QueryRow(ctx,
+	existing, err := scan(db.QueryRow(ctx,
 		`SELECT `+columns+` FROM jobs WHERE queue = $1 AND unique_key = $2`, n.Queue, n.UniqueKey))
 	if err != nil {
 		return job.Job{}, err
