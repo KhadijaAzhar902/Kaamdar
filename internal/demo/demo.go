@@ -14,7 +14,7 @@ import (
 	"kaamdar/internal/worker"
 )
 
-// Register adds the example kinds: greet, sleep and flaky.
+// Register adds the example kinds: greet, order, sleep and flaky.
 func Register(r *worker.Registry, log *slog.Logger) {
 	r.Handle("greet", func(_ context.Context, j job.Job) error {
 		var p struct{ Name string }
@@ -27,6 +27,7 @@ func Register(r *worker.Registry, log *slog.Logger) {
 		log.Info(fmt.Sprintf("Assalam-o-alaikum, %s!", p.Name))
 		return nil
 	})
+	r.Handle("order", orderHandler(log))
 	r.Handle("sleep", func(ctx context.Context, j job.Job) error {
 		var p struct{ Milliseconds int }
 		if err := json.Unmarshal(j.Payload, &p); err != nil {
