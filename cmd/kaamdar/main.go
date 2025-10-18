@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	_ "time/tzdata" // so that time zones work where the system has none
 
 	"kaamdar/internal/cli"
 )

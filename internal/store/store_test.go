@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	_ "time/tzdata"
 
 	"kaamdar/internal/db"
 	"kaamdar/internal/job"
