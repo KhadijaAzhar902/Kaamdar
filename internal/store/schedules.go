@@ -86,3 +86,38 @@ func (s *Store) DeleteSchedule(ctx context.Context, name string) error {
 	}
 	return err
 }
+
+// FireDue adds the job of every schedule whose time has come and returns how
+// many it added. Any number of processes may call it: each due time is handled
+// by one of them. After a pause, a schedule runs once, not once for every time
+// that was missed.
+func (s *Store) FireDue(ctx context.Context) (int, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	rows, err := tx.Query(ctx, `
+		SELECT `+scheduleColumns+` FROM schedules WHERE next_at <= now() FOR UPDATE SKIP LOCKED`)
+	if err != nil {
+		return 0, err
+	}
+	due, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Schedule])
+	if err != nil {
+		return 0, err
+	}
+	for _, sc := range due {
+		if _, err := s.EnqueueTx(ctx, tx, job.New{Kind: sc.Kind, Queue: sc.Queue, Payload: sc.Payload}); err != nil {
+			return 0, fmt.Errorf("schedule %s: %w", sc.Name, err)
+		}
+		next, err := sc.next(time.Now())
+		if err != nil {
+			return 0, fmt.Errorf("schedule %s: %w", sc.Name, err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE schedules SET next_at = $2, last_at = now() WHERE name = $1`,
+			sc.Name, next); err != nil {
+			return 0, err
+		}
+	}
+	return len(due), tx.Commit(ctx)
+}

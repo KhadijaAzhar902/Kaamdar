@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,5 +48,44 @@ func TestPutScheduleRejects(t *testing.T) {
 		if _, err := s.PutSchedule(context.Background(), sc); !errors.Is(err, job.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// due moves the next run of every schedule into the past.
+func due(t *testing.T, s *Store) {
+	t.Helper()
+	if _, err := s.db.Exec(context.Background(), `UPDATE schedules SET next_at = now() - interval '3 days'`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestADueScheduleFiresOnce(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	if _, err := s.PutSchedule(ctx, Schedule{Name: "hourly", Cron: "0 * * * *", Kind: "report"}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.FireDue(ctx); n != 0 || err != nil {
+		t.Fatalf("too early: %d, %v", n, err)
+	}
+	due(t, s)
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := s.FireDue(ctx); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	jobs, err := s.List(ctx, Filter{Kind: "report"})
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("%d jobs, %v", len(jobs), err)
+	}
+	all, _ := s.Schedules(ctx)
+	if all[0].LastAt == nil || !all[0].NextAt.After(time.Now()) {
+		t.Errorf("got %+v", all[0])
 	}
 }
