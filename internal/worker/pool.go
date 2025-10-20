@@ -31,6 +31,11 @@ func (w *Worker) Run(ctx context.Context) error {
 	})
 	defer patience()
 	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		w.schedule(ctx)
+	}()
 	wake := make(chan struct{}, max(w.Concurrency, 1))
 	wg.Add(2)
 	go func() {

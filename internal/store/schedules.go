@@ -121,3 +121,12 @@ func (s *Store) FireDue(ctx context.Context) (int, error) {
 	}
 	return len(due), tx.Commit(ctx)
 }
+
+// FireNow makes a schedule due at once, for a run outside its times.
+func (s *Store) FireNow(ctx context.Context, name string) error {
+	tag, err := s.db.Exec(ctx, `UPDATE schedules SET next_at = now() WHERE name = $1`, name)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
