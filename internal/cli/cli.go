@@ -22,6 +22,7 @@ commands:
   cancel    stop a job
   enqueue   add a job
   list      list jobs
+  schedule  add, list, run or remove repeating jobs
   show      show one job
   worker    run jobs until stopped
   migrate   create or update the tables
@@ -69,6 +70,8 @@ func (a app) run(ctx context.Context, args []string) int {
 		command = a.enqueue
 	case "list":
 		command = a.list
+	case "schedule":
+		command = a.schedule
 	case "show":
 		command = a.show
 	case "worker":
