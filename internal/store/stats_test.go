@@ -1,0 +1,32 @@
+package store
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"kaamdar/internal/job"
+)
+
+func TestStats(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	enqueue(t, s, job.New{})
+	enqueue(t, s, job.New{})
+	claim(t, s)
+	enqueue(t, s, job.New{Queue: "mail", RunAt: time.Now().Add(time.Hour)})
+	if _, err := s.db.Exec(ctx, `UPDATE jobs SET run_at = now() - interval '1 minute' WHERE state = 'ready' AND queue = 'default'`); err != nil {
+		t.Fatal(err)
+	}
+	stats, err := s.Stats(ctx)
+	if err != nil || len(stats) != 2 {
+		t.Fatalf("%+v, %v", stats, err)
+	}
+	def, mail := stats[0], stats[1]
+	if def.Counts[job.Ready] != 1 || def.Counts[job.Running] != 1 || def.Oldest < 30*time.Second {
+		t.Errorf("default: %+v", def)
+	}
+	if mail.Queue != "mail" || mail.Oldest != 0 {
+		t.Errorf("mail: %+v", mail)
+	}
+}
