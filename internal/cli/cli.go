@@ -24,6 +24,7 @@ commands:
   list      list jobs
   schedule  add, list, run or remove repeating jobs
   show      show one job
+  stats     count the jobs of each queue
   worker    run jobs until stopped
   migrate   create or update the tables
   retry     run a failed or cancelled job again
@@ -74,6 +75,8 @@ func (a app) run(ctx context.Context, args []string) int {
 		command = a.schedule
 	case "show":
 		command = a.show
+	case "stats":
+		command = a.stats
 	case "worker":
 		command = a.worker
 	case "migrate":
