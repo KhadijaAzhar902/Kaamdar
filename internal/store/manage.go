@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // ErrState is returned when a job is in a state that does not allow the change.
@@ -37,4 +38,16 @@ func (s *Store) RunAgain(ctx context.Context, id int64) error {
 	return s.change(ctx, id, `
 		UPDATE jobs SET state = 'ready', attempts = 0, run_at = now(), finished_at = NULL
 		WHERE id = $1 AND state IN ('failed', 'cancelled')`)
+}
+
+// Purge deletes finished jobs that ended longer ago than keep, with their
+// history and steps. Failed jobs are kept: a person has to look at them.
+// It deletes at most 1000 at a time, so that it never blocks for long.
+func (s *Store) Purge(ctx context.Context, keep time.Duration) (int, error) {
+	tag, err := s.db.Exec(ctx, `
+		DELETE FROM jobs WHERE id IN (
+			SELECT id FROM jobs
+			WHERE state IN ('done', 'cancelled') AND finished_at < now() - make_interval(secs => $1)
+			LIMIT 1000 FOR UPDATE SKIP LOCKED)`, keep.Seconds())
+	return int(tag.RowsAffected()), err
 }
