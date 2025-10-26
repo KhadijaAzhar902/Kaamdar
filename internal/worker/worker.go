@@ -26,6 +26,7 @@ type Worker struct {
 	Backoff     retry.Policy  // wait between attempts; defaults to retry.Default
 	Concurrency int           // how many jobs to run at once, at least 1
 	Grace       time.Duration // time for running jobs to finish at shutdown; defaults to 30 seconds
+	Keep        time.Duration // how long finished jobs stay; 0 keeps them forever
 	Logger      *slog.Logger  // defaults to slog.Default()
 
 	once sync.Once

@@ -2,11 +2,13 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"kaamdar/internal/job"
+	"kaamdar/internal/store"
 )
 
 func TestRunsSeveralJobsAtOnce(t *testing.T) {
@@ -90,4 +92,32 @@ func TestAnIdleWorkerStartsANewJobAtOnce(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+func TestAWorkerDeletesOldJobs(t *testing.T) {
+	w, s := newWorker(t)
+	w.Registry.Handle("greet", nothing)
+	added := add(t, s, job.New{Kind: "greet"})
+	runOne(t, w)
+	time.Sleep(20 * time.Millisecond)
+	w.Keep, w.Poll = time.Millisecond, 10*time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	done := make(chan error)
+	go func() { done <- w.Run(ctx) }()
+	// A busy machine can take a while, so wait for the clean-up instead of a fixed time
+	for ctx.Err() == nil {
+		if _, err := s.Get(ctx, added.ID); errors.Is(err, store.ErrNotFound) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	timedOut := ctx.Err() != nil
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if timedOut {
+		t.Error("the finished job is still there")
+	}
 }

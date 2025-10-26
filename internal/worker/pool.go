@@ -111,6 +111,11 @@ func (w *Worker) rescue(ctx context.Context) {
 		} else if moved > 0 {
 			w.log().Warn("took back abandoned jobs", "jobs", moved)
 		}
+		if w.Keep > 0 {
+			if _, err := w.Store.Purge(ctx, w.Keep); err != nil && ctx.Err() == nil {
+				w.log().Error("purge", "error", err)
+			}
+		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(w.lease() / 2):
