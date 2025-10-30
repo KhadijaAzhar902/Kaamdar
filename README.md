@@ -16,7 +16,17 @@ go run ./cmd/kaamdar enqueue greet '{"name":"Ayesha"}'
 go run ./cmd/kaamdar worker
 ```
 
-`list` and `show <id>` tell you what happened to a job.
+`list`, `show <id>` and `stats` tell you what happened. `cancel <id>` and `retry <id>` change a job.
+
+Repeat a job every weekday at nine in Karachi:
+
+```
+go run ./cmd/kaamdar schedule add --zone Asia/Karachi standup '0 9 * * 1-5' greet '{"name":"team"}'
+```
+
+## Use it in your program
+
+See [how it works](docs/architecture.md), [steps](docs/steps.md) and [leases](docs/leases.md).
 
 ## Test it
 
