@@ -27,6 +27,7 @@ type New struct {
 	Queue       string
 	Payload     json.RawMessage
 	MaxAttempts int
+	Priority    int           // -100 to 100, higher runs first
 	RunAt       time.Time     // zero means now
 	Timeout     time.Duration // limit of one attempt, 0 means none
 	UniqueKey   string        // if a job of the queue has this key, no second one is added
@@ -47,6 +48,8 @@ func (n *New) Normalize() error {
 		n.MaxAttempts = DefaultMaxAttempts
 	}
 	switch {
+	case n.Priority < -100 || n.Priority > 100:
+		return fmt.Errorf("%w: priority must be between -100 and 100", ErrInvalid)
 	case len(n.UniqueKey) > 200:
 		return fmt.Errorf("%w: unique key is longer than 200 bytes", ErrInvalid)
 	case n.Timeout < 0 || n.Timeout > 24*time.Hour:

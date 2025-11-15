@@ -30,6 +30,7 @@ type Job struct {
 	Queue       string
 	Kind        string
 	Payload     json.RawMessage
+	Priority    int // higher runs first
 	State       State
 	Attempts    int
 	MaxAttempts int

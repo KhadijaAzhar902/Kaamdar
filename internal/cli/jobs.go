@@ -40,6 +40,7 @@ func (a app) enqueue(ctx context.Context, args []string) error {
 	delay := f.Duration("delay", 0, "wait this long before the first attempt")
 	timeout := f.Duration("timeout", 0, "limit of one attempt")
 	key := f.String("key", "", "add the job only once for this key")
+	priority := f.Int("priority", 0, "-100 to 100, higher runs first")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -47,7 +48,7 @@ func (a app) enqueue(ctx context.Context, args []string) error {
 		return errors.New("usage: kaamdar enqueue [flags] <kind> [json]")
 	}
 	n := job.New{Kind: f.Arg(0), Queue: *queue, MaxAttempts: *attempts, Payload: json.RawMessage(f.Arg(1)),
-		Timeout: *timeout, UniqueKey: *key}
+		Timeout: *timeout, UniqueKey: *key, Priority: *priority}
 	if *delay > 0 {
 		n.RunAt = time.Now().Add(*delay)
 	}

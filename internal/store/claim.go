@@ -21,7 +21,8 @@ type ClaimOptions struct {
 // DefaultLease is the lease of a claim that does not ask for another.
 const DefaultLease = 30 * time.Second
 
-// Claim takes the oldest ready job that fits and marks it as running.
+// Claim takes the ready job with the highest priority, the oldest among equals,
+// and marks it as running.
 // It reports false when there is nothing to do.
 //
 // SKIP LOCKED makes workers that ask at the same moment take different jobs
@@ -38,7 +39,7 @@ func (s *Store) Claim(ctx context.Context, o ClaimOptions) (job.Job, bool, error
 			SELECT id FROM jobs
 WHERE state = 'ready' AND queue = ANY($1) AND run_at <= now()
   AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
-			ORDER BY run_at, id
+			ORDER BY priority DESC, run_at, id
 			FOR UPDATE SKIP LOCKED
 			LIMIT 1)
 RETURNING `+columns, o.Queues, append([]string{}, o.Kinds...), o.Worker, o.Lease.Seconds()))

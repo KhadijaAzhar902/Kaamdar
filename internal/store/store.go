@@ -22,13 +22,13 @@ type Store struct {
 func New(db *pgxpool.Pool) *Store { return &Store{db: db} }
 
 const columns = `id, queue, kind, payload, state, attempts, max_attempts, run_at, created_at, finished_at, last_error,
-lease_owner, lease_token, lease_until, timeout_ms`
+lease_owner, lease_token, lease_until, timeout_ms, priority`
 
 func scan(row pgx.Row) (job.Job, error) {
 	var j job.Job
 	var timeout int64
 	err := row.Scan(&j.ID, &j.Queue, &j.Kind, &j.Payload, &j.State, &j.Attempts, &j.MaxAttempts,
-		&j.RunAt, &j.CreatedAt, &j.FinishedAt, &j.LastError, &j.LeaseOwner, &j.LeaseToken, &j.LeaseUntil, &timeout)
+		&j.RunAt, &j.CreatedAt, &j.FinishedAt, &j.LastError, &j.LeaseOwner, &j.LeaseToken, &j.LeaseUntil, &timeout, &j.Priority)
 	j.Timeout = time.Duration(timeout) * time.Millisecond
 	return j, err
 }
@@ -53,12 +53,12 @@ func insert(ctx context.Context, db querier, n job.New) (job.Job, error) {
 	// The notification is only delivered once the job is committed
 	added, err := scan(db.QueryRow(ctx, `
 		WITH added AS (
-			INSERT INTO jobs (queue, kind, payload, max_attempts, run_at, timeout_ms, unique_key)
-			VALUES ($1, $2, $3, $4, coalesce($5, now()), $6, nullif($8, ''))
+			INSERT INTO jobs (queue, kind, payload, max_attempts, run_at, timeout_ms, unique_key, priority)
+			VALUES ($1, $2, $3, $4, coalesce($5, now()), $6, nullif($8, ''), $9)
 			ON CONFLICT (queue, unique_key) DO NOTHING
 			RETURNING `+columns+`)
 		SELECT added.* FROM added, pg_notify($7, added.queue)`,
-		n.Queue, n.Kind, n.Payload, n.MaxAttempts, runAt, n.Timeout.Milliseconds(), channel, n.UniqueKey))
+		n.Queue, n.Kind, n.Payload, n.MaxAttempts, runAt, n.Timeout.Milliseconds(), channel, n.UniqueKey, n.Priority))
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return added, err
 	}

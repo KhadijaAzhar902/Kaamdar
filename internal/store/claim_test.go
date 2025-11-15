@@ -62,3 +62,15 @@ func TestClaimGivesALease(t *testing.T) {
 		t.Errorf("lease ends in %v", left)
 	}
 }
+
+func TestHigherPriorityRunsFirst(t *testing.T) {
+	s := newStore(t)
+	low := enqueue(t, s, job.New{Priority: -5})
+	normal := enqueue(t, s, job.New{})
+	urgent := enqueue(t, s, job.New{Priority: 10})
+	for _, want := range []int64{urgent.ID, normal.ID, low.ID} {
+		if j, _ := claim(t, s); j.ID != want {
+			t.Errorf("claimed %d, want %d", j.ID, want)
+		}
+	}
+}
