@@ -39,6 +39,7 @@ func (s *Store) Claim(ctx context.Context, o ClaimOptions) (job.Job, bool, error
 			SELECT id FROM jobs
 WHERE state = 'ready' AND queue = ANY($1) AND run_at <= now()
   AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
+  AND NOT EXISTS (SELECT 1 FROM queues q WHERE q.name = jobs.queue AND q.paused)
 			ORDER BY priority DESC, run_at, id
 			FOR UPDATE SKIP LOCKED
 			LIMIT 1)

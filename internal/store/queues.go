@@ -1,0 +1,30 @@
+package store
+
+import (
+	"context"
+	"fmt"
+
+	"kaamdar/internal/job"
+)
+
+// setQueue creates or changes the settings row of a queue.
+func (s *Store) setQueue(ctx context.Context, queue, column string, value any) error {
+	if !job.ValidName(queue) {
+		return fmt.Errorf("%w: bad queue name %q", job.ErrInvalid, queue)
+	}
+	// column is always one of the names written in this file
+	_, err := s.db.Exec(ctx, fmt.Sprintf(`
+		INSERT INTO queues (name, %[1]s) VALUES ($1, $2)
+		ON CONFLICT (name) DO UPDATE SET %[1]s = $2`, column), queue, value)
+	return err
+}
+
+// Pause stops workers from starting jobs of a queue. Running jobs finish.
+func (s *Store) Pause(ctx context.Context, queue string) error {
+	return s.setQueue(ctx, queue, "paused", true)
+}
+
+// Resume lets the jobs of a paused queue start again.
+func (s *Store) Resume(ctx context.Context, queue string) error {
+	return s.setQueue(ctx, queue, "paused", false)
+}
