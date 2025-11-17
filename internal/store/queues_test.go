@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"kaamdar/internal/job"
@@ -26,5 +28,43 @@ func TestAPausedQueueKeepsItsJobs(t *testing.T) {
 	}
 	if err := s.Pause(ctx, "No Such"); !errors.Is(err, job.ErrInvalid) {
 		t.Errorf("bad name: %v", err)
+	}
+}
+
+func TestAQueueLimitHoldsForAllWorkers(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	for range 20 {
+		enqueue(t, s, job.New{})
+	}
+	if err := s.Limit(ctx, job.DefaultQueue, 3); err != nil {
+		t.Fatal(err)
+	}
+	var (
+		wg      sync.WaitGroup
+		claimed atomic.Int32
+	)
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, ok, err := s.Claim(ctx, anyKind)
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				claimed.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if claimed.Load() != 3 {
+		t.Errorf("%d jobs are running, the limit is 3", claimed.Load())
+	}
+	if err := s.Limit(ctx, job.DefaultQueue, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := claim(t, s); !ok {
+		t.Error("nothing claimed after the limit was removed")
 	}
 }

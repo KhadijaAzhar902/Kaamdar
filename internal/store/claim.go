@@ -31,7 +31,19 @@ func (s *Store) Claim(ctx context.Context, o ClaimOptions) (job.Job, bool, error
 	if o.Lease <= 0 {
 		o.Lease = DefaultLease
 	}
-	j, err := scan(s.db.QueryRow(ctx, `
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return job.Job{}, false, err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	// Workers that claim from a limited queue take turns, so that two of them
+	// cannot both take the last free place. Queues without settings cost nothing.
+	if _, err := tx.Exec(ctx, `
+		SELECT 1 FROM queues WHERE name = ANY($1) AND max_running IS NOT NULL
+		ORDER BY name FOR UPDATE`, o.Queues); err != nil {
+		return job.Job{}, false, err
+	}
+	j, err := scan(tx.QueryRow(ctx, `
 		UPDATE jobs SET state = 'running', attempts = attempts + 1,
 			lease_owner = $3, lease_token = lease_token + 1,
 			lease_until = now() + make_interval(secs => $4)
@@ -39,7 +51,8 @@ func (s *Store) Claim(ctx context.Context, o ClaimOptions) (job.Job, bool, error
 			SELECT id FROM jobs
 WHERE state = 'ready' AND queue = ANY($1) AND run_at <= now()
   AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
-  AND NOT EXISTS (SELECT 1 FROM queues q WHERE q.name = jobs.queue AND q.paused)
+  AND NOT EXISTS (SELECT 1 FROM queues q WHERE q.name = jobs.queue AND (q.paused
+					OR q.max_running <= (SELECT count(*) FROM jobs r WHERE r.queue = q.name AND r.state = 'running')))
 			ORDER BY priority DESC, run_at, id
 			FOR UPDATE SKIP LOCKED
 			LIMIT 1)
@@ -47,5 +60,8 @@ RETURNING `+columns, o.Queues, append([]string{}, o.Kinds...), o.Worker, o.Lease
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job.Job{}, false, nil
 	}
-	return j, err == nil, err
+	if err != nil {
+		return job.Job{}, false, err
+	}
+	return j, true, tx.Commit(ctx)
 }

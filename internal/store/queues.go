@@ -28,3 +28,16 @@ func (s *Store) Pause(ctx context.Context, queue string) error {
 func (s *Store) Resume(ctx context.Context, queue string) error {
 	return s.setQueue(ctx, queue, "paused", false)
 }
+
+// Limit sets how many jobs of a queue may run at once, over all workers.
+// 0 removes the limit.
+func (s *Store) Limit(ctx context.Context, queue string, maxRunning int) error {
+	if maxRunning < 0 {
+		return fmt.Errorf("%w: the limit cannot be negative", job.ErrInvalid)
+	}
+	var value any
+	if maxRunning > 0 {
+		value = maxRunning
+	}
+	return s.setQueue(ctx, queue, "max_running", value)
+}
