@@ -39,7 +39,7 @@ func (s *Store) Claim(ctx context.Context, o ClaimOptions) (job.Job, bool, error
 	// Workers that claim from a limited queue take turns, so that two of them
 	// cannot both take the last free place. Queues without settings cost nothing.
 	if _, err := tx.Exec(ctx, `
-		SELECT 1 FROM queues WHERE name = ANY($1) AND max_running IS NOT NULL
+		SELECT 1 FROM queues WHERE name = ANY($1) AND (max_running IS NOT NULL OR interval_ms > 0)
 		ORDER BY name FOR UPDATE`, o.Queues); err != nil {
 		return job.Job{}, false, err
 	}
@@ -52,6 +52,7 @@ func (s *Store) Claim(ctx context.Context, o ClaimOptions) (job.Job, bool, error
 WHERE state = 'ready' AND queue = ANY($1) AND run_at <= now()
   AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
   AND NOT EXISTS (SELECT 1 FROM queues q WHERE q.name = jobs.queue AND (q.paused
+					OR (q.interval_ms > 0 AND q.next_start > clock_timestamp())
 					OR q.max_running <= (SELECT count(*) FROM jobs r WHERE r.queue = q.name AND r.state = 'running')))
 			ORDER BY priority DESC, run_at, id
 			FOR UPDATE SKIP LOCKED
@@ -61,6 +62,11 @@ RETURNING `+columns, o.Queues, append([]string{}, o.Kinds...), o.Worker, o.Lease
 		return job.Job{}, false, nil
 	}
 	if err != nil {
+		return job.Job{}, false, err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE queues SET next_start = clock_timestamp() + interval_ms * interval '1 millisecond'
+		WHERE name = $1 AND interval_ms > 0`, j.Queue); err != nil {
 		return job.Job{}, false, err
 	}
 	return j, true, tx.Commit(ctx)

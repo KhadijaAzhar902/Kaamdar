@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"kaamdar/internal/job"
 )
@@ -40,4 +41,13 @@ func (s *Store) Limit(ctx context.Context, queue string, maxRunning int) error {
 		value = maxRunning
 	}
 	return s.setQueue(ctx, queue, "max_running", value)
+}
+
+// Pace sets the shortest time between two job starts of a queue, for services
+// that accept only so many requests. 0 removes it.
+func (s *Store) Pace(ctx context.Context, queue string, interval time.Duration) error {
+	if interval < 0 {
+		return fmt.Errorf("%w: the interval cannot be negative", job.ErrInvalid)
+	}
+	return s.setQueue(ctx, queue, "interval_ms", interval.Milliseconds())
 }

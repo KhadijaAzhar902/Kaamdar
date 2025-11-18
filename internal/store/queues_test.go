@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"kaamdar/internal/job"
 )
@@ -66,5 +67,25 @@ func TestAQueueLimitHoldsForAllWorkers(t *testing.T) {
 	}
 	if _, ok := claim(t, s); !ok {
 		t.Error("nothing claimed after the limit was removed")
+	}
+}
+
+func TestAPacedQueueWaitsBetweenStarts(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	enqueue(t, s, job.New{})
+	enqueue(t, s, job.New{})
+	if err := s.Pace(ctx, job.DefaultQueue, 500*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := claim(t, s); !ok {
+		t.Fatal("the first start")
+	}
+	if _, ok := claim(t, s); ok {
+		t.Error("the second start came too early")
+	}
+	time.Sleep(600 * time.Millisecond)
+	if _, ok := claim(t, s); !ok {
+		t.Error("the second start never came")
 	}
 }
