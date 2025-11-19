@@ -22,6 +22,7 @@ commands:
   cancel    stop a job
   enqueue   add a job
   list      list jobs
+  queue     pause, resume, limit or pace a queue
   schedule  add, list, run or remove repeating jobs
   show      show one job
   stats     count the jobs of each queue
@@ -71,6 +72,8 @@ func (a app) run(ctx context.Context, args []string) int {
 		command = a.enqueue
 	case "list":
 		command = a.list
+	case "queue":
+		command = a.queue
 	case "schedule":
 		command = a.schedule
 	case "show":
