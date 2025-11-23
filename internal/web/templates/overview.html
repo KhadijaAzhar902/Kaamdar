@@ -1,0 +1,14 @@
+{{template "header" .}}
+<div class="scroll"><table>
+<thead><tr><th>Queue</th>{{range .States}}<th>{{.}}</th>{{end}}<th>Oldest waiting</th></tr></thead>
+<tbody>
+{{range .Queues}}<tr>
+  <td>{{.Queue}}</td>
+  {{$q := .}}{{range $.States}}<td>{{index $q.Counts .}}</td>{{end}}
+  <td>{{duration .Oldest}}</td>
+</tr>
+{{else}}<tr><td colspan="7">No jobs yet.</td></tr>
+{{end}}
+</tbody>
+</table></div>
+{{template "footer" .}}

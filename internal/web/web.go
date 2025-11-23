@@ -1,0 +1,67 @@
+// Package web serves the dashboard of Kaamdar.
+package web
+
+import (
+	"bytes"
+	"embed"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"kaamdar/internal/job"
+	"kaamdar/internal/store"
+)
+
+//go:embed templates/*.html static/*
+var files embed.FS
+
+var pages = template.Must(template.New("").Funcs(template.FuncMap{
+	"duration": func(d time.Duration) string { return d.Round(time.Second).String() },
+	"when":     func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05 UTC") },
+}).ParseFS(files, "templates/*.html"))
+
+// Server answers the requests of the dashboard.
+type Server struct {
+	Store  *store.Store
+	Logger *slog.Logger
+}
+
+// Handler returns all routes.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("GET /static/", http.FileServerFS(files))
+	mux.HandleFunc("GET /{$}", s.overview)
+	return mux
+}
+
+func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
+	queues, err := s.Store.Stats(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.render(w, "overview.html", map[string]any{"Title": "Queues", "Queues": queues, "States": job.States})
+}
+
+// render fills a page completely before sending it, so that an error cannot
+// leave half a page behind.
+func (s *Server) render(w http.ResponseWriter, page string, data any) {
+	var out bytes.Buffer
+	if err := pages.ExecuteTemplate(&out, page, data); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = out.WriteTo(w)
+}
+
+// fail logs the reason and tells the visitor nothing about the inside.
+func (s *Server) fail(w http.ResponseWriter, err error) {
+	log := s.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	log.Error("web request", "error", err)
+	http.Error(w, "Something went wrong. The log of the server says what.", http.StatusInternalServerError)
+}
