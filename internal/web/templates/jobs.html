@@ -1,0 +1,17 @@
+{{template "header" .}}
+<form method="get">
+  <label>State <select name="state"><option value="">any</option>{{range .States}}<option {{if eq . $.Filter.State}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Queue <input name="queue" value="{{.Filter.Queue}}"></label>
+  <label>Kind <input name="kind" value="{{.Filter.Kind}}"></label>
+  <button>Show</button>
+</form>
+<div class="scroll"><table>
+<thead><tr><th>Job</th><th>State</th><th>Queue</th><th>Kind</th><th>Attempts</th><th>Created</th></tr></thead>
+<tbody>
+{{range .Jobs}}<tr><td><a href="/jobs/{{.ID}}">{{.ID}}</a></td><td>{{.State}}</td><td>{{.Queue}}</td><td>{{.Kind}}</td><td>{{.Attempts}}/{{.MaxAttempts}}</td><td>{{when .CreatedAt}}</td></tr>
+{{else}}<tr><td colspan="6">No matching jobs.</td></tr>
+{{end}}
+</tbody>
+</table></div>
+{{if .Older}}<p><a href="{{.Older}}">Older jobs</a></p>{{end}}
+{{template "footer" .}}
