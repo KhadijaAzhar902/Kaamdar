@@ -1,0 +1,21 @@
+{{template "header" .}}
+{{with .Job}}
+<div class="scroll"><table>
+<tr><th>State</th><td>{{.State}}</td></tr>
+<tr><th>Kind</th><td>{{.Kind}}</td></tr>
+<tr><th>Queue</th><td>{{.Queue}}</td></tr>
+<tr><th>Attempts</th><td>{{.Attempts}} of {{.MaxAttempts}}</td></tr>
+<tr><th>Next run</th><td>{{when .RunAt}}</td></tr>
+</table></div>
+<h2>Payload</h2>
+<pre>{{printf "%s" .Payload}}</pre>
+{{with .LastError}}<h2>Last error</h2><pre>{{.}}</pre>{{end}}
+{{end}}
+{{with .Steps}}<h2>Finished steps</h2>
+<div class="scroll"><table>{{range $name, $result := .}}<tr><th>{{$name}}</th><td><code>{{printf "%s" $result}}</code></td></tr>{{end}}</table></div>{{end}}
+<h2>History</h2>
+<div class="scroll"><table>
+<thead><tr><th>Time</th><th>State</th><th>Attempt</th><th>Worker</th></tr></thead>
+<tbody>{{range .Events}}<tr><td>{{when .At}}</td><td>{{.State}}</td><td>{{.Attempt}}</td><td>{{.Worker}}</td></tr>{{end}}</tbody>
+</table></div>
+{{template "footer" .}}
