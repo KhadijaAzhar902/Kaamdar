@@ -1,5 +1,7 @@
 {{template "header" .}}
 {{with .Job}}
+{{if or (eq .State "ready") (eq .State "running")}}<form method="post" action="/jobs/{{.ID}}/cancel"><button>Cancel job</button></form>{{end}}
+{{if or (eq .State "failed") (eq .State "cancelled")}}<form method="post" action="/jobs/{{.ID}}/retry"><button>Run again</button></form>{{end}}
 <div class="scroll"><table>
 <tr><th>State</th><td>{{.State}}</td></tr>
 <tr><th>Kind</th><td>{{.Kind}}</td></tr>

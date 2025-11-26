@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -35,5 +37,36 @@ func TestJobPage(t *testing.T) {
 		if code, _ := get(t, h, path); code != 404 {
 			t.Errorf("%s: %d", path, code)
 		}
+	}
+}
+
+// post sends a form the way a browser would, from the given site.
+func post(t *testing.T, h http.Handler, path, site string) int {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodPost, path, nil)
+	r.Header.Set("Sec-Fetch-Site", site)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Code
+}
+
+func TestCancelAndRunAgainFromThePage(t *testing.T) {
+	server, s := newServer(t)
+	h := server.Handler()
+	id := add(t, s, job.New{Kind: "greet"}).ID
+	path := fmt.Sprintf("/jobs/%d/", id)
+	if code := post(t, h, path+"cancel", "cross-site"); code != 403 {
+		t.Errorf("another website could cancel: %d", code)
+	}
+	for _, step := range []struct {
+		action string
+		want   int
+	}{{"cancel", 303}, {"cancel", 409}, {"retry", 303}} {
+		if code := post(t, h, path+step.action, "same-origin"); code != step.want {
+			t.Errorf("%s: %d, want %d", step.action, code, step.want)
+		}
+	}
+	if code := post(t, h, "/jobs/999/cancel", "same-origin"); code != 404 {
+		t.Errorf("unknown job: %d", code)
 	}
 }
