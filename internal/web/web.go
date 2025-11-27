@@ -23,8 +23,9 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 
 // Server answers the requests of the dashboard.
 type Server struct {
-	Store  *store.Store
-	Logger *slog.Logger
+	Store    *store.Store
+	Logger   *slog.Logger
+	Password string // asked for by the browser; empty means none
 }
 
 // Handler returns all routes.
@@ -37,7 +38,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/cancel", s.change((*store.Store).Cancel))
 	mux.HandleFunc("POST /jobs/{id}/retry", s.change((*store.Store).RunAgain))
 	// Refuses forms that other websites send with the visitor's login
-	return http.NewCrossOriginProtection().Handler(mux)
+	return secure(s.password(http.NewCrossOriginProtection().Handler(mux)))
 }
 
 func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
