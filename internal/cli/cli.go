@@ -24,6 +24,7 @@ commands:
   list      list jobs
   queue     pause, resume, limit or pace a queue
   schedule  add, list, run or remove repeating jobs
+  serve     open the web dashboard
   show      show one job
   stats     count the jobs of each queue
   worker    run jobs until stopped
@@ -76,6 +77,8 @@ func (a app) run(ctx context.Context, args []string) int {
 		command = a.queue
 	case "schedule":
 		command = a.schedule
+	case "serve":
+		command = a.serve
 	case "show":
 		command = a.show
 	case "stats":
