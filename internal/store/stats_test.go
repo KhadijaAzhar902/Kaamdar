@@ -30,3 +30,17 @@ func TestStats(t *testing.T) {
 		t.Errorf("mail: %+v", mail)
 	}
 }
+
+func TestStatsSayWhichQueueIsPaused(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	enqueue(t, s, job.New{Queue: "a"})
+	enqueue(t, s, job.New{Queue: "b"})
+	if err := s.Pause(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	stats, err := s.Stats(ctx)
+	if err != nil || stats[0].Paused || !stats[1].Paused {
+		t.Errorf("%+v, %v", stats, err)
+	}
+}

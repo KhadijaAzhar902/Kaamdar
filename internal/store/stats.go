@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,6 +12,7 @@ import (
 
 // QueueStats counts the jobs of one queue.
 type QueueStats struct {
+	Paused bool
 	Queue  string
 	Counts map[job.State]int
 	Oldest time.Duration // how long the oldest job that is due has been waiting
@@ -43,5 +45,16 @@ func (s *Store) Stats(ctx context.Context) ([]QueueStats, error) {
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	rows, err = s.db.Query(ctx, `SELECT name FROM queues WHERE paused`)
+	if err != nil {
+		return nil, err
+	}
+	paused, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	for i := range out {
+		out[i].Paused = slices.Contains(paused, out[i].Queue)
+	}
 	return out, err
 }
