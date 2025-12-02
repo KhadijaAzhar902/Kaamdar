@@ -34,6 +34,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", http.FileServerFS(files))
 	mux.HandleFunc("GET /{$}", s.overview)
 	mux.HandleFunc("GET /jobs", s.jobs)
+	mux.HandleFunc("POST /queues/{name}/pause", s.queue((*store.Store).Pause))
+	mux.HandleFunc("POST /queues/{name}/resume", s.queue((*store.Store).Resume))
 	mux.HandleFunc("GET /jobs/{id}", s.job)
 	mux.HandleFunc("POST /jobs/{id}/cancel", s.change((*store.Store).Cancel))
 	mux.HandleFunc("POST /jobs/{id}/retry", s.change((*store.Store).RunAgain))
