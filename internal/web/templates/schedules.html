@@ -1,0 +1,11 @@
+{{template "header" .}}
+<div class="scroll"><table>
+<thead><tr><th>Name</th><th>Cron</th><th>Zone</th><th>Kind</th><th>Next run</th><th></th></tr></thead>
+<tbody>
+{{range .Schedules}}<tr><td>{{.Name}}</td><td><code>{{.Cron}}</code></td><td>{{.Zone}}</td><td>{{.Kind}}</td><td>{{when .NextAt}}</td>
+  <td><form method="post" action="/schedules/{{.Name}}/run"><button>Run now</button></form></td></tr>
+{{else}}<tr><td colspan="6">No schedules.</td></tr>
+{{end}}
+</tbody>
+</table></div>
+{{template "footer" .}}
