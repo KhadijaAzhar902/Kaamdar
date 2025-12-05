@@ -42,7 +42,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/cancel", s.change((*store.Store).Cancel))
 	mux.HandleFunc("POST /jobs/{id}/retry", s.change((*store.Store).RunAgain))
 	// Refuses forms that other websites send with the visitor's login
-	return secure(s.password(http.NewCrossOriginProtection().Handler(mux)))
+	open := http.NewServeMux()
+	open.HandleFunc("GET /healthz", s.health)
+	open.Handle("/", s.password(http.NewCrossOriginProtection().Handler(mux)))
+	return secure(open)
 }
 
 func (s *Server) overview(w http.ResponseWriter, r *http.Request) {

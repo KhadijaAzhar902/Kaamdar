@@ -58,3 +58,6 @@ func (s *Store) Stats(ctx context.Context) ([]QueueStats, error) {
 	}
 	return out, err
 }
+
+// Ping reports whether the database answers.
+func (s *Store) Ping(ctx context.Context) error { return s.db.Ping(ctx) }
