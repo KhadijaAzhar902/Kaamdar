@@ -38,7 +38,8 @@ func (a app) serve(ctx context.Context, args []string) error {
 	}
 	return a.withStore(ctx, func(s *store.Store) error {
 		log := slog.New(slog.NewTextHandler(a.stderr, nil))
-		handler := (&web.Server{Store: s, Logger: log, Password: password}).Handler()
+		handler := (&web.Server{Store: s, Logger: log, Password: password,
+			Token: a.getenv("KAAMDAR_TOKEN")}).Handler()
 		listener, err := net.Listen("tcp", *address)
 		if err != nil {
 			return err

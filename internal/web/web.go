@@ -26,6 +26,7 @@ type Server struct {
 	Store    *store.Store
 	Logger   *slog.Logger
 	Password string // asked for by the browser; empty means none
+	Token    string // needed by the API; empty turns the API off
 }
 
 // Handler returns all routes.
@@ -45,6 +46,7 @@ func (s *Server) Handler() http.Handler {
 	// Refuses forms that other websites send with the visitor's login
 	open := http.NewServeMux()
 	open.HandleFunc("GET /healthz", s.health)
+	open.Handle("GET /api/jobs/{id}", s.token(s.apiGet))
 	open.Handle("/", s.password(http.NewCrossOriginProtection().Handler(mux)))
 	return secure(open)
 }
