@@ -47,6 +47,7 @@ func (s *Server) Handler() http.Handler {
 	open := http.NewServeMux()
 	open.HandleFunc("GET /healthz", s.health)
 	open.Handle("GET /api/jobs/{id}", s.token(s.apiGet))
+	open.Handle("POST /api/jobs", s.token(s.apiAdd))
 	open.Handle("/", s.password(http.NewCrossOriginProtection().Handler(mux)))
 	return secure(open)
 }

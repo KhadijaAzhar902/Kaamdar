@@ -48,3 +48,23 @@ func TestAPIReadsAJob(t *testing.T) {
 		t.Errorf("unknown: %d", code)
 	}
 }
+
+func TestAPIAddsAJob(t *testing.T) {
+	server, _ := newServer(t)
+	server.Token = "t"
+	h := server.Handler()
+	body := `{"kind":"greet","payload":{"name":"Zoya"},"unique_key":"once","delay_seconds":60}`
+	for _, want := range []int{201, 200} {
+		if code, out := call(h, "POST", "/api/jobs", "t", body); code != want {
+			t.Errorf("%d, want %d: %s", code, want, out)
+		}
+	}
+	for name, bad := range map[string]string{
+		"not json": "{", "unknown field": `{"kind":"a","colour":"red"}`, "no kind": `{}`,
+		"too large": `{"kind":"a","payload":"` + strings.Repeat("x", maxBody) + `"}`,
+	} {
+		if code, _ := call(h, "POST", "/api/jobs", "t", bad); code != 400 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+}

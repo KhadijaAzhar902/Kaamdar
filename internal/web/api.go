@@ -77,3 +77,45 @@ func (s *Server) token(next http.HandlerFunc) http.Handler {
 		next(w, r)
 	})
 }
+
+// apiNew is the body of a request that adds a job.
+type apiNew struct {
+	Kind           string          `json:"kind"`
+	Queue          string          `json:"queue"`
+	Payload        json.RawMessage `json:"payload"`
+	Priority       int             `json:"priority"`
+	MaxAttempts    int             `json:"max_attempts"`
+	DelaySeconds   int             `json:"delay_seconds"`
+	TimeoutSeconds int             `json:"timeout_seconds"`
+	UniqueKey      string          `json:"unique_key"`
+}
+
+// maxBody leaves room for the largest payload and the other fields.
+const maxBody = job.MaxPayload + 4096
+
+// apiAdd adds a job. Sending a request with the same unique_key again answers
+// 200 with the job that exists, so a client can safely repeat it.
+func (s *Server) apiAdd(w http.ResponseWriter, r *http.Request) {
+	var in apiNew
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&in); err != nil {
+		apiError(w, http.StatusBadRequest, "the body is not a valid job: "+err.Error())
+		return
+	}
+	n := job.New{Kind: in.Kind, Queue: in.Queue, Payload: in.Payload, Priority: in.Priority,
+		MaxAttempts: in.MaxAttempts, Timeout: time.Duration(in.TimeoutSeconds) * time.Second, UniqueKey: in.UniqueKey}
+	if in.DelaySeconds > 0 {
+		n.RunAt = time.Now().Add(time.Duration(in.DelaySeconds) * time.Second)
+	}
+	switch j, err := s.Store.Enqueue(r.Context(), n); {
+	case errors.Is(err, store.ErrDuplicate):
+		writeJSON(w, http.StatusOK, toAPI(j))
+	case errors.Is(err, job.ErrInvalid):
+		apiError(w, http.StatusBadRequest, err.Error())
+	case err != nil:
+		s.fail(w, err)
+	default:
+		writeJSON(w, http.StatusCreated, toAPI(j))
+	}
+}
