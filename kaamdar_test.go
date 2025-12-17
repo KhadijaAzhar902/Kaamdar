@@ -42,3 +42,28 @@ func TestAddAndReadAJob(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestAWorkerRunsAMultiStepJob(t *testing.T) {
+	ctx := context.Background()
+	client := newClient(t)
+	var registry kaamdar.Registry
+	calls := 0
+	registry.Handle("two", func(ctx context.Context, _ kaamdar.Job) error {
+		first, err := kaamdar.Step(ctx, "first", func(context.Context) (int, error) { calls++; return 41, nil })
+		if err != nil {
+			return err
+		}
+		_, err = kaamdar.Step(ctx, "second", func(context.Context) (int, error) { return first + 1, nil })
+		return err
+	})
+	added, err := client.Enqueue(ctx, kaamdar.NewJob{Kind: "two"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran, err := client.NewWorker(&registry).RunOne(ctx); !ran || err != nil {
+		t.Fatal(ran, err)
+	}
+	if got, _ := client.Get(ctx, added.ID); got.State != kaamdar.Done || calls != 1 {
+		t.Errorf("state %s, %d calls", got.State, calls)
+	}
+}
