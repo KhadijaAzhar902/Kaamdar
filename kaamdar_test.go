@@ -67,3 +67,29 @@ func TestAWorkerRunsAMultiStepJob(t *testing.T) {
 		t.Errorf("state %s, %d calls", got.State, calls)
 	}
 }
+
+func TestAJobFollowsItsTransaction(t *testing.T) {
+	ctx := context.Background()
+	client := newClient(t)
+	for _, commit := range []bool{false, true} {
+		tx, err := client.Pool().Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		added, err := client.EnqueueTx(ctx, tx, kaamdar.NewJob{Kind: "greet"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if commit {
+			err = tx.Commit(ctx)
+		} else {
+			err = tx.Rollback(ctx)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Get(ctx, added.ID); (err == nil) != commit {
+			t.Errorf("commit %v: %v", commit, err)
+		}
+	}
+}

@@ -5,6 +5,7 @@ package kaamdar
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"kaamdar/internal/db"
@@ -69,3 +70,9 @@ func (c *Client) Enqueue(ctx context.Context, n NewJob) (Job, error) { return c.
 
 // Get returns one job.
 func (c *Client) Get(ctx context.Context, id int64) (Job, error) { return c.store.Get(ctx, id) }
+
+// EnqueueTx adds a job inside a transaction of the program. The job exists if
+// and only if the transaction commits.
+func (c *Client) EnqueueTx(ctx context.Context, tx pgx.Tx, n NewJob) (Job, error) {
+	return c.store.EnqueueTx(ctx, tx, n)
+}
