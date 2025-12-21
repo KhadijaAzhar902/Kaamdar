@@ -93,3 +93,24 @@ func TestAJobFollowsItsTransaction(t *testing.T) {
 		}
 	}
 }
+
+func TestManageJobsAndSchedules(t *testing.T) {
+	ctx := context.Background()
+	client := newClient(t)
+	added, err := client.Enqueue(ctx, kaamdar.NewJob{Kind: "greet"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Cancel(ctx, added.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.RunAgain(ctx, added.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.PutSchedule(ctx, kaamdar.Schedule{Name: "daily", Cron: "0 9 * * *", Kind: "greet"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.DeleteSchedule(ctx, "daily"); err != nil {
+		t.Error(err)
+	}
+}
