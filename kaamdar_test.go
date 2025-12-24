@@ -3,6 +3,7 @@ package kaamdar_test
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"testing"
 
 	"kaamdar"
@@ -112,5 +113,17 @@ func TestManageJobsAndSchedules(t *testing.T) {
 	}
 	if err := client.DeleteSchedule(ctx, "daily"); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestTheDashboardCanBeMounted(t *testing.T) {
+	client := newClient(t)
+	handler := client.Handler(kaamdar.Dashboard{Password: "secret"})
+	for path, want := range map[string]int{"/healthz": 200, "/": 401} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != want {
+			t.Errorf("%s: %d", path, w.Code)
+		}
 	}
 }
