@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
@@ -100,5 +101,16 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if _, err := client.Pool().Exec(ctx, schema); err != nil {
 		return err
 	}
-	return serve(ctx, shop{client: client, log: log})
+	s := shop{client: client, log: log}
+	registry := &kaamdar.Registry{}
+	registry.Handle("order", s.handle)
+	w := client.NewWorker(registry)
+	w.Logger = log
+	stopped := make(chan error, 1)
+	working, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() { stopped <- w.Run(working) }()
+	err = serve(ctx, s)
+	stop()
+	return errors.Join(err, <-stopped)
 }

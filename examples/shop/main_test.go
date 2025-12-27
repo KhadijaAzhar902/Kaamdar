@@ -57,3 +57,20 @@ func TestAnOrderAndItsJobAreSavedTogether(t *testing.T) {
 		t.Errorf("%d orders, %d jobs", orders, jobs)
 	}
 }
+
+func TestTheWorkerFinishesAnOrder(t *testing.T) {
+	s := newShop(t)
+	if code := order(s, `{"email":"a@example.com","rupees":500}`); code != 202 {
+		t.Fatal(code)
+	}
+	var registry kaamdar.Registry
+	registry.Handle("order", s.handle)
+	w := s.client.NewWorker(&registry)
+	w.Logger = s.log
+	if ran, err := w.RunOne(context.Background()); !ran || err != nil {
+		t.Fatal(ran, err)
+	}
+	if n := count(t, s, "SELECT count(*) FROM shop_orders WHERE status = 'done'"); n != 1 {
+		t.Errorf("%d orders done", n)
+	}
+}
