@@ -26,7 +26,9 @@ go run ./cmd/kaamdar schedule add --zone Asia/Karachi standup '0 9 * * 1-5' gree
 
 ## Use it in your program
 
-See [how it works](docs/architecture.md), [steps](docs/steps.md) and [leases](docs/leases.md).
+[Using the library](docs/library.md), with an [example shop](examples/shop). See also
+[how it works](docs/architecture.md), [steps](docs/steps.md), [leases](docs/leases.md),
+[queues](docs/queues.md) and [the HTTP API](docs/api.md).
 
 ## Test it
 
