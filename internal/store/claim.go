@@ -43,21 +43,16 @@ func (s *Store) Claim(ctx context.Context, o ClaimOptions) (job.Job, bool, error
 		ORDER BY name FOR UPDATE`, o.Queues); err != nil {
 		return job.Job{}, false, err
 	}
-	j, err := scan(tx.QueryRow(ctx, `
-		UPDATE jobs SET state = 'running', attempts = attempts + 1,
-			lease_owner = $3, lease_token = lease_token + 1,
-			lease_until = now() + make_interval(secs => $4)
-		WHERE id = (
-			SELECT id FROM jobs
-WHERE state = 'ready' AND queue = ANY($1) AND run_at <= now()
-  AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
-  AND NOT EXISTS (SELECT 1 FROM queues q WHERE q.name = jobs.queue AND (q.paused
-					OR (q.interval_ms > 0 AND q.next_start > clock_timestamp())
-					OR q.max_running <= (SELECT count(*) FROM jobs r WHERE r.queue = q.name AND r.state = 'running')))
-			ORDER BY priority DESC, run_at, id
-			FOR UPDATE SKIP LOCKED
-			LIMIT 1)
-RETURNING `+columns, o.Queues, append([]string{}, o.Kinds...), o.Worker, o.Lease.Seconds()))
+	queues, err := dueQueues(ctx, tx, o)
+	if err != nil {
+		return job.Job{}, false, err
+	}
+	var j job.Job
+	err = pgx.ErrNoRows
+	// The first queue can still turn out to be paused, full or taken
+	for i := 0; i < len(queues) && errors.Is(err, pgx.ErrNoRows); i++ {
+		j, err = scan(tx.QueryRow(ctx, claimSQL, queues[i], append([]string{}, o.Kinds...), o.Worker, o.Lease.Seconds()))
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job.Job{}, false, nil
 	}
@@ -70,4 +65,42 @@ RETURNING `+columns, o.Queues, append([]string{}, o.Kinds...), o.Worker, o.Lease
 		return job.Job{}, false, err
 	}
 	return j, true, tx.Commit(ctx)
+}
+
+// claimSQL takes from one queue. With one queue the index already has the jobs
+// in the right order, so the first row is found without reading the backlog.
+const claimSQL = `
+	UPDATE jobs SET state = 'running', attempts = attempts + 1,
+		lease_owner = $3, lease_token = lease_token + 1,
+		lease_until = now() + make_interval(secs => $4)
+	WHERE id = (
+		SELECT id FROM jobs
+		WHERE state = 'ready' AND queue = $1 AND run_at <= now()
+		  AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
+		  AND NOT EXISTS (SELECT 1 FROM queues q WHERE q.name = $1 AND (q.paused
+				OR (q.interval_ms > 0 AND q.next_start > clock_timestamp())
+				OR q.max_running <= (SELECT count(*) FROM jobs r WHERE r.queue = q.name AND r.state = 'running')))
+		ORDER BY priority DESC, run_at, id
+		FOR UPDATE SKIP LOCKED
+		LIMIT 1)
+	RETURNING ` + columns
+
+// dueQueues puts the queues in the order of their most urgent due job, and
+// leaves out those that have none.
+func dueQueues(ctx context.Context, tx pgx.Tx, o ClaimOptions) ([]string, error) {
+	if len(o.Queues) == 1 {
+		return o.Queues, nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT q.name FROM (SELECT DISTINCT unnest($1::text[]) AS name) q
+		CROSS JOIN LATERAL (
+			SELECT priority, run_at, id FROM jobs
+			WHERE state = 'ready' AND queue = q.name AND run_at <= now()
+			  AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
+			ORDER BY priority DESC, run_at, id LIMIT 1) head
+		ORDER BY head.priority DESC, head.run_at, head.id`, o.Queues, append([]string{}, o.Kinds...))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
