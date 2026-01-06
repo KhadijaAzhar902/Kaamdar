@@ -1,5 +1,39 @@
-# A database for development: docker compose up -d
+# The database for development: docker compose up -d
+# The whole engine: set KAAMDAR_PASSWORD, then docker compose --profile app up -d --build
+x-app: &app
+  build: .
+  image: kaamdar
+  profiles: [app]
+  environment:
+    KAAMDAR_DATABASE_URL: postgres://kaamdar:kaamdar@postgres:5432/kaamdar
 services:
+  migrate:
+    <<: *app
+    command: [migrate]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  worker:
+    <<: *app
+    command: [worker]
+    restart: unless-stopped
+    stop_grace_period: 40s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  dashboard:
+    <<: *app
+    command: [serve, --addr, "0.0.0.0:8080"]
+    restart: unless-stopped
+    environment:
+      KAAMDAR_DATABASE_URL: postgres://kaamdar:kaamdar@postgres:5432/kaamdar
+      KAAMDAR_PASSWORD: ${KAAMDAR_PASSWORD:-}
+      KAAMDAR_TOKEN: ${KAAMDAR_TOKEN:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
   postgres:
     image: postgres:17
     environment:
