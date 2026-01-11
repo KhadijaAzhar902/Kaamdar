@@ -1,0 +1,27 @@
+# Looking after it
+
+## What to watch
+
+`/healthz` answers 200 while the database is reachable. `/metrics` gives Prometheus:
+
+| Metric | Worry when |
+|---|---|
+| `kaamdar_oldest_waiting_seconds` | it keeps growing: add workers or find the stuck queue |
+| `kaamdar_jobs{state="failed"}` | it rises |
+| `kaamdar_jobs{state="ready"}` | it grows and does not come back down |
+
+## When something is wrong
+
+**Jobs stay ready.** Is a worker running for that queue (`--queues`) with a handler for that kind?
+Is the queue paused or limited? The overview page shows paused queues.
+
+**A job failed.** `kaamdar show <id>` or its page lists every attempt with its error. Repair the
+cause, then `kaamdar retry <id>`. Finished steps are not repeated.
+
+**A job ran twice.** That can happen after a crash or a long stall. Actions outside the database
+need the idempotency key of their step.
+
+**The database grows.** Lower `--keep`. Failed jobs are never deleted by the clean-up.
+
+**A bad release is filling queues with failures.** `kaamdar queue pause <name>`, roll back, then
+`kaamdar queue resume <name>`.

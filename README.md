@@ -30,7 +30,7 @@ go run ./cmd/kaamdar schedule add --zone Asia/Karachi standup '0 9 * * 1-5' gree
 [how it works](docs/architecture.md), [steps](docs/steps.md), [leases](docs/leases.md),
 [queues](docs/queues.md) and [the HTTP API](docs/api.md).
 
-To run it for real: [deployment](docs/deploy.md).
+To run it for real: [deployment](docs/deploy.md), [looking after it](docs/operations.md).
 
 ## Test it
 
