@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0
+
+Fit to be run and built on.
+
+- Priorities, and queues that can be paused, limited or paced.
+- A web dashboard with job history, errors, schedules and queue controls.
+- An HTTP API with a token, a health check and Prometheus metrics.
+- A Go package to use the engine inside your own program, and an example shop.
+- Claiming stays fast with a long backlog.
+- A container image, a Compose file and guides for running it.
+
 ## 0.1.0
 
 The engine.

@@ -3,7 +3,11 @@
 A durable job engine in Go and PostgreSQL. Work that has been accepted must not be lost, even when
 the process doing it dies halfway.
 
-Under construction.
+- Jobs survive the death of the process that runs them.
+- Multi-step jobs resume after the last finished step.
+- Retries, schedules, priorities, queue limits, a dashboard and an HTTP API.
+
+A job can run more than once after a failure, so actions outside the database must be safe to repeat.
 
 ## Try it
 
