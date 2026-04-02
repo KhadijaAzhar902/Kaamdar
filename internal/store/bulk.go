@@ -1,0 +1,39 @@
+package store
+
+import "context"
+
+// Match selects jobs for a change to many at once. Empty fields match everything.
+type Match struct {
+	Queue string
+	Kind  string
+}
+
+// batch is how many jobs one transaction changes, so that a large change never
+// holds its locks for long.
+const batch = 1000
+
+// RetryFailed gives every matching failed job another round of attempts and
+// returns how many there were.
+func (s *Store) RetryFailed(ctx context.Context, m Match) (int, error) {
+	return s.inBatches(ctx, `
+		UPDATE jobs SET state = 'ready', attempts = 0, run_at = now(), finished_at = NULL
+		WHERE id IN (
+			SELECT id FROM jobs
+			WHERE state = 'failed' AND ($1 = '' OR queue = $1) AND ($2 = '' OR kind = $2)
+			ORDER BY id LIMIT $3 FOR UPDATE SKIP LOCKED)`, m)
+}
+
+// inBatches repeats an update until it finds nothing more to change.
+func (s *Store) inBatches(ctx context.Context, update string, m Match) (int, error) {
+	total := 0
+	for {
+		tag, err := s.db.Exec(ctx, update, m.Queue, m.Kind, batch)
+		if err != nil {
+			return total, err
+		}
+		total += int(tag.RowsAffected())
+		if tag.RowsAffected() < batch {
+			return total, nil
+		}
+	}
+}
