@@ -35,3 +35,12 @@ func TestRetryAll(t *testing.T) {
 		t.Errorf("without --all: %d %q", code, errs)
 	}
 }
+
+func TestCancelAll(t *testing.T) {
+	kaamdar := ready(t)
+	kaamdar("enqueue", "greet")
+	kaamdar("enqueue", "--queue", "mail", "greet")
+	if code, out, errs := kaamdar("cancel", "--all", "--queue", "mail"); code != 0 || !strings.Contains(out, "1 jobs cancelled") {
+		t.Errorf("%d %q %q", code, out, errs)
+	}
+}

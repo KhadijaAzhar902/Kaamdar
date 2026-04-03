@@ -9,6 +9,9 @@ import (
 )
 
 func (a app) cancel(ctx context.Context, args []string) error {
+	if len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		return a.bulk(ctx, "cancel", "cancelled", args, (*store.Store).CancelMatching)
+	}
 	return a.change(ctx, args, "cancel", "cancelled", (*store.Store).Cancel)
 }
 
