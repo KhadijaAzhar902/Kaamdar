@@ -20,3 +20,18 @@ func TestCancelAndRetry(t *testing.T) {
 		t.Errorf("retry of a waiting job: %d %q", code, errs)
 	}
 }
+
+func TestRetryAll(t *testing.T) {
+	kaamdar := ready(t)
+	kaamdar("enqueue", "greet")
+	kaamdar("enqueue", "greet")
+	kaamdar("cancel", "1")
+	// Cancelled jobs were stopped on purpose and stay stopped
+	code, out, errs := kaamdar("retry", "--all")
+	if code != 0 || !strings.Contains(out, "0 jobs queued again") {
+		t.Errorf("%d %q %q", code, out, errs)
+	}
+	if code, _, errs := kaamdar("retry", "--queue", "default"); code != 1 || !strings.Contains(errs, "usage") {
+		t.Errorf("without --all: %d %q", code, errs)
+	}
+}

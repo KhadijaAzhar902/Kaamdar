@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"kaamdar/internal/store"
 )
@@ -12,6 +13,9 @@ func (a app) cancel(ctx context.Context, args []string) error {
 }
 
 func (a app) retry(ctx context.Context, args []string) error {
+	if len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		return a.bulk(ctx, "retry", "queued again", args, (*store.Store).RetryFailed)
+	}
 	return a.change(ctx, args, "retry", "queued again", (*store.Store).RunAgain)
 }
 
