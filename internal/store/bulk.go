@@ -37,3 +37,15 @@ func (s *Store) inBatches(ctx context.Context, update string, m Match) (int, err
 		}
 	}
 }
+
+// CancelMatching stops every matching job that is waiting or running and
+// returns how many there were.
+func (s *Store) CancelMatching(ctx context.Context, m Match) (int, error) {
+	return s.inBatches(ctx, `
+		UPDATE jobs SET state = 'cancelled', finished_at = now(), lease_until = NULL,
+			lease_token = lease_token + 1
+		WHERE id IN (
+			SELECT id FROM jobs
+			WHERE state IN ('ready', 'running') AND ($1 = '' OR queue = $1) AND ($2 = '' OR kind = $2)
+			ORDER BY id LIMIT $3 FOR UPDATE)`, m)
+}

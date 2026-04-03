@@ -39,3 +39,21 @@ func TestRetryFailedTakesOnlyMatchingJobs(t *testing.T) {
 		t.Errorf("%d ready, %d failed", ready, still)
 	}
 }
+
+func TestCancelMatchingAlsoStopsRunningJobs(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	enqueue(t, s, job.New{Kind: "report"})
+	enqueue(t, s, job.New{Kind: "report"})
+	enqueue(t, s, job.New{Kind: "mail"})
+	running, _ := claim(t, s)
+	if n, err := s.CancelMatching(ctx, Match{Kind: "report"}); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if err := s.Complete(ctx, running); err == nil {
+		t.Error("a cancelled job could be completed")
+	}
+	if n := count(t, s, job.Ready); n != 1 {
+		t.Errorf("%d left", n)
+	}
+}
