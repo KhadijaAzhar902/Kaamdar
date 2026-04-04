@@ -5,6 +5,10 @@
   <label>Kind <input name="kind" value="{{.Filter.Kind}}"></label>
   <button>Show</button>
 </form>
+{{if eq .Filter.State "failed"}}<form method="post" action="/jobs/retry-failed">
+  <input type="hidden" name="queue" value="{{.Filter.Queue}}"><input type="hidden" name="kind" value="{{.Filter.Kind}}">
+  <button>Retry all matching failed jobs</button>
+</form>{{end}}
 <div class="scroll"><table>
 <thead><tr><th>Job</th><th>State</th><th>Queue</th><th>Kind</th><th>Attempts</th><th>Created</th></tr></thead>
 <tbody>
