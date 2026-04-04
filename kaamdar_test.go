@@ -127,3 +127,20 @@ func TestTheDashboardCanBeMounted(t *testing.T) {
 		}
 	}
 }
+
+func TestListAndBulkChanges(t *testing.T) {
+	ctx := context.Background()
+	client := newClient(t)
+	for range 3 {
+		if _, err := client.Enqueue(ctx, kaamdar.NewJob{Kind: "greet"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := client.CancelMatching(ctx, kaamdar.Match{Kind: "greet"}); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	jobs, err := client.List(ctx, kaamdar.Filter{State: kaamdar.Cancelled, Limit: 2})
+	if err != nil || len(jobs) != 2 {
+		t.Errorf("%d jobs, %v", len(jobs), err)
+	}
+}
