@@ -68,3 +68,18 @@ func TestAPIAddsAJob(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIAnswersInJSONEvenForUnknownPaths(t *testing.T) {
+	server, _ := newServer(t)
+	server.Token = "t"
+	h := server.Handler()
+	for _, path := range []string{"/api/nothing", "/api/jobs/1/nothing"} {
+		code, body := call(h, "GET", path, "t", "")
+		if code != 404 || !strings.HasPrefix(body, `{"error":`) {
+			t.Errorf("%s: %d %s", path, code, body)
+		}
+	}
+	if code, _ := call(h, "DELETE", "/api/jobs/1", "t", ""); code != 404 {
+		t.Errorf("wrong method: %d", code)
+	}
+}

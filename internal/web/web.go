@@ -47,8 +47,7 @@ func (s *Server) Handler() http.Handler {
 	// Refuses forms that other websites send with the visitor's login
 	open := http.NewServeMux()
 	open.HandleFunc("GET /healthz", s.health)
-	open.Handle("GET /api/jobs/{id}", s.token(s.apiGet))
-	open.Handle("POST /api/jobs", s.token(s.apiAdd))
+	open.Handle("/api/", s.token(s.api().ServeHTTP))
 	open.Handle("/", s.password(http.NewCrossOriginProtection().Handler(mux)))
 	return secure(open)
 }

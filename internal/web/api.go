@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -45,6 +46,27 @@ func apiError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
+// api returns the routes of the HTTP API. Every answer is JSON, errors included.
+func (s *Server) api() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		apiError(w, http.StatusNotFound, "no such endpoint")
+	})
+	mux.HandleFunc("GET /api/jobs/{id}", s.apiGet)
+	mux.HandleFunc("POST /api/jobs", s.apiAdd)
+	return mux
+}
+
+// apiFail logs the reason and tells the caller nothing about the inside.
+func (s *Server) apiFail(w http.ResponseWriter, err error) {
+	log := s.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	log.Error("api request", "error", err)
+	apiError(w, http.StatusInternalServerError, "internal error, see the server log")
+}
+
 func (s *Server) apiGet(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -55,7 +77,7 @@ func (s *Server) apiGet(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrNotFound):
 		apiError(w, http.StatusNotFound, "job not found")
 	case err != nil:
-		s.fail(w, err)
+		s.apiFail(w, err)
 	default:
 		writeJSON(w, http.StatusOK, toAPI(j))
 	}
@@ -114,7 +136,7 @@ func (s *Server) apiAdd(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, job.ErrInvalid):
 		apiError(w, http.StatusBadRequest, err.Error())
 	case err != nil:
-		s.fail(w, err)
+		s.apiFail(w, err)
 	default:
 		writeJSON(w, http.StatusCreated, toAPI(j))
 	}
