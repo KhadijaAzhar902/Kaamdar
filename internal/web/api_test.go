@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -81,5 +82,33 @@ func TestAPIAnswersInJSONEvenForUnknownPaths(t *testing.T) {
 	}
 	if code, _ := call(h, "DELETE", "/api/jobs/1", "t", ""); code != 404 {
 		t.Errorf("wrong method: %d", code)
+	}
+}
+
+func TestAPIListsJobsPageByPage(t *testing.T) {
+	server, s := newServer(t)
+	server.Token = "t"
+	h := server.Handler()
+	for range 3 {
+		add(t, s, job.New{Kind: "greet", Queue: "mail"})
+	}
+	add(t, s, job.New{Kind: "greet"})
+	code, body := call(h, "GET", "/api/jobs?queue=mail&limit=2", "t", "")
+	var page struct {
+		Jobs []struct{ ID int64 } `json:"jobs"`
+		Next string               `json:"next"`
+	}
+	if err := json.Unmarshal([]byte(body), &page); err != nil || code != 200 || len(page.Jobs) != 2 || page.Next == "" {
+		t.Fatalf("%d %s %v", code, body, err)
+	}
+	_, body = call(h, "GET", "/api/jobs?queue=mail&limit=2&before="+page.Next, "t", "")
+	page.Jobs, page.Next = nil, ""
+	if err := json.Unmarshal([]byte(body), &page); err != nil || len(page.Jobs) != 1 || page.Next != "" {
+		t.Errorf("second page: %s", body)
+	}
+	for _, bad := range []string{"state=lost", "limit=0", "limit=500", "limit=x"} {
+		if code, _ := call(h, "GET", "/api/jobs?"+bad, "t", ""); code != 400 {
+			t.Errorf("%s: %d", bad, code)
+		}
 	}
 }

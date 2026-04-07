@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,6 +55,7 @@ func (s *Server) api() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /api/jobs/{id}", s.apiGet)
 	mux.HandleFunc("POST /api/jobs", s.apiAdd)
+	mux.HandleFunc("GET /api/jobs", s.apiList)
 	return mux
 }
 
@@ -140,4 +142,39 @@ func (s *Server) apiAdd(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusCreated, toAPI(j))
 	}
+}
+
+// apiList returns one page of jobs, newest first. When there are more, next
+// holds the value for the before parameter of the following page.
+func (s *Server) apiList(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := filterFrom(q)
+	if f.State != "" && !slices.Contains(job.States, f.State) {
+		apiError(w, http.StatusBadRequest, "unknown state "+strconv.Quote(string(f.State)))
+		return
+	}
+	if limit := q.Get("limit"); limit != "" {
+		n, err := strconv.Atoi(limit)
+		if err != nil || n < 1 || n > 200 {
+			apiError(w, http.StatusBadRequest, "limit must be between 1 and 200")
+			return
+		}
+		f.Limit = n
+	}
+	jobs, err := s.Store.List(r.Context(), f)
+	if err != nil {
+		s.apiFail(w, err)
+		return
+	}
+	page := struct {
+		Jobs []apiJob `json:"jobs"`
+		Next string   `json:"next,omitempty"`
+	}{Jobs: make([]apiJob, 0, len(jobs))}
+	for _, j := range jobs {
+		page.Jobs = append(page.Jobs, toAPI(j))
+	}
+	if len(jobs) == f.Limit {
+		page.Next = strconv.FormatInt(jobs[len(jobs)-1].ID, 10)
+	}
+	writeJSON(w, http.StatusOK, page)
 }
