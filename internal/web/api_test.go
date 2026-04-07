@@ -112,3 +112,23 @@ func TestAPIListsJobsPageByPage(t *testing.T) {
 		}
 	}
 }
+
+func TestAPICancelsAndRetriesAJob(t *testing.T) {
+	server, s := newServer(t)
+	server.Token = "t"
+	h := server.Handler()
+	path := fmt.Sprintf("/api/jobs/%d/", add(t, s, job.New{Kind: "greet"}).ID)
+	for _, step := range []struct {
+		action string
+		code   int
+		state  string
+	}{{"retry", 409, ""}, {"cancel", 200, "cancelled"}, {"cancel", 409, ""}, {"retry", 200, "ready"}} {
+		code, body := call(h, "POST", path+step.action, "t", "")
+		if code != step.code || !strings.Contains(body, step.state) {
+			t.Errorf("%s: %d %s", step.action, code, body)
+		}
+	}
+	if code, _ := call(h, "POST", "/api/jobs/999/cancel", "t", ""); code != 404 {
+		t.Errorf("unknown job: %d", code)
+	}
+}

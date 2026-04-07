@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -56,6 +57,8 @@ func (s *Server) api() *http.ServeMux {
 	mux.HandleFunc("GET /api/jobs/{id}", s.apiGet)
 	mux.HandleFunc("POST /api/jobs", s.apiAdd)
 	mux.HandleFunc("GET /api/jobs", s.apiList)
+	mux.HandleFunc("POST /api/jobs/{id}/cancel", s.apiChange((*store.Store).Cancel))
+	mux.HandleFunc("POST /api/jobs/{id}/retry", s.apiChange((*store.Store).RunAgain))
 	return mux
 }
 
@@ -177,4 +180,26 @@ func (s *Server) apiList(w http.ResponseWriter, r *http.Request) {
 		page.Next = strconv.FormatInt(jobs[len(jobs)-1].ID, 10)
 	}
 	writeJSON(w, http.StatusOK, page)
+}
+
+// apiChange applies one change to a job and answers with the job as it is now.
+// 409 means that the job is in a state that does not allow the change.
+func (s *Server) apiChange(apply func(*store.Store, context.Context, int64) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			apiError(w, http.StatusNotFound, "job not found")
+			return
+		}
+		switch err := apply(s.Store, r.Context(), id); {
+		case errors.Is(err, store.ErrNotFound):
+			apiError(w, http.StatusNotFound, "job not found")
+		case errors.Is(err, store.ErrState):
+			apiError(w, http.StatusConflict, err.Error())
+		case err != nil:
+			s.apiFail(w, err)
+		default:
+			s.apiGet(w, r)
+		}
+	}
 }
