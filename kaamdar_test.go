@@ -144,3 +144,19 @@ func TestListAndBulkChanges(t *testing.T) {
 		t.Errorf("%d jobs, %v", len(jobs), err)
 	}
 }
+
+func TestHistory(t *testing.T) {
+	ctx := context.Background()
+	client := newClient(t)
+	added, err := client.Enqueue(ctx, kaamdar.NewJob{Kind: "greet"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Cancel(ctx, added.ID); err != nil {
+		t.Fatal(err)
+	}
+	events, err := client.History(ctx, added.ID)
+	if err != nil || len(events) != 2 || events[1].State != kaamdar.Cancelled {
+		t.Errorf("%+v, %v", events, err)
+	}
+}

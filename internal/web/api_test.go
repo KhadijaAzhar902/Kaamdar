@@ -132,3 +132,20 @@ func TestAPICancelsAndRetriesAJob(t *testing.T) {
 		t.Errorf("unknown job: %d", code)
 	}
 }
+
+func TestAPIShowsTheHistoryOfAJob(t *testing.T) {
+	server, s := newServer(t)
+	server.Token = "t"
+	h := server.Handler()
+	id := add(t, s, job.New{Kind: "greet"}).ID
+	call(h, "POST", fmt.Sprintf("/api/jobs/%d/cancel", id), "t", "")
+	code, body := call(h, "GET", fmt.Sprintf("/api/jobs/%d/events", id), "t", "")
+	if code != 200 || !strings.Contains(body, `"state":"ready"`) || !strings.Contains(body, `"state":"cancelled"`) {
+		t.Errorf("%d %s", code, body)
+	}
+	for _, path := range []string{"/api/jobs/999/events", "/api/jobs/x/events"} {
+		if code, _ := call(h, "GET", path, "t", ""); code != 404 {
+			t.Errorf("%s: %d", path, code)
+		}
+	}
+}

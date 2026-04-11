@@ -57,6 +57,7 @@ func (s *Server) api() *http.ServeMux {
 	mux.HandleFunc("GET /api/jobs/{id}", s.apiGet)
 	mux.HandleFunc("POST /api/jobs", s.apiAdd)
 	mux.HandleFunc("GET /api/jobs", s.apiList)
+	mux.HandleFunc("GET /api/jobs/{id}/events", s.apiEvents)
 	mux.HandleFunc("POST /api/jobs/{id}/cancel", s.apiChange((*store.Store).Cancel))
 	mux.HandleFunc("POST /api/jobs/{id}/retry", s.apiChange((*store.Store).RunAgain))
 	return mux
@@ -202,4 +203,40 @@ func (s *Server) apiChange(apply func(*store.Store, context.Context, int64) erro
 			s.apiGet(w, r)
 		}
 	}
+}
+
+type apiEvent struct {
+	State   job.State `json:"state"`
+	Attempt int       `json:"attempt"`
+	Worker  string    `json:"worker,omitempty"`
+	Detail  string    `json:"detail,omitempty"`
+	At      time.Time `json:"at"`
+}
+
+// apiEvents returns the history of a job, oldest first.
+func (s *Server) apiEvents(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err == nil {
+		_, err = s.Store.Get(r.Context(), id)
+	}
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) || errors.Is(err, strconv.ErrSyntax) || errors.Is(err, strconv.ErrRange) {
+			apiError(w, http.StatusNotFound, "job not found")
+		} else {
+			s.apiFail(w, err)
+		}
+		return
+	}
+	events, err := s.Store.Events(r.Context(), id)
+	if err != nil {
+		s.apiFail(w, err)
+		return
+	}
+	out := struct {
+		Events []apiEvent `json:"events"`
+	}{Events: make([]apiEvent, 0, len(events))}
+	for _, e := range events {
+		out.Events = append(out.Events, apiEvent(e))
+	}
+	writeJSON(w, http.StatusOK, out)
 }
