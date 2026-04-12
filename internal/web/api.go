@@ -57,6 +57,8 @@ func (s *Server) api() *http.ServeMux {
 	mux.HandleFunc("GET /api/jobs/{id}", s.apiGet)
 	mux.HandleFunc("POST /api/jobs", s.apiAdd)
 	mux.HandleFunc("GET /api/jobs", s.apiList)
+	mux.HandleFunc("POST /api/jobs/bulk/retry-failed", s.apiBulk((*store.Store).RetryFailed))
+	mux.HandleFunc("POST /api/jobs/bulk/cancel", s.apiBulk((*store.Store).CancelMatching))
 	mux.HandleFunc("GET /api/jobs/{id}/events", s.apiEvents)
 	mux.HandleFunc("POST /api/jobs/{id}/cancel", s.apiChange((*store.Store).Cancel))
 	mux.HandleFunc("POST /api/jobs/{id}/retry", s.apiChange((*store.Store).RunAgain))
@@ -125,10 +127,7 @@ const maxBody = job.MaxPayload + 4096
 // 200 with the job that exists, so a client can safely repeat it.
 func (s *Server) apiAdd(w http.ResponseWriter, r *http.Request) {
 	var in apiNew
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&in); err != nil {
-		apiError(w, http.StatusBadRequest, "the body is not a valid job: "+err.Error())
+	if !decode(w, r, &in) {
 		return
 	}
 	n := job.New{Kind: in.Kind, Queue: in.Queue, Payload: in.Payload, Priority: in.Priority,
@@ -239,4 +238,40 @@ func (s *Server) apiEvents(w http.ResponseWriter, r *http.Request) {
 		out.Events = append(out.Events, apiEvent(e))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// apiBulk changes every job that matches the body. A body without queue and
+// kind must say all: true, so that a mistake cannot change every job.
+func (s *Server) apiBulk(apply func(*store.Store, context.Context, store.Match) (int, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Queue string `json:"queue"`
+			Kind  string `json:"kind"`
+			All   bool   `json:"all"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		if in.Queue == "" && in.Kind == "" && !in.All {
+			apiError(w, http.StatusBadRequest, "give a queue or a kind, or set all to true")
+			return
+		}
+		n, err := apply(s.Store, r.Context(), store.Match{Queue: in.Queue, Kind: in.Kind})
+		if err != nil {
+			s.apiFail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]int{"changed": n})
+	}
+}
+
+// decode reads a JSON body into v and answers 400 when it cannot.
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(v); err != nil {
+		apiError(w, http.StatusBadRequest, "the body is not valid: "+err.Error())
+		return false
+	}
+	return true
 }

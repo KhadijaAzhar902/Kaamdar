@@ -149,3 +149,21 @@ func TestAPIShowsTheHistoryOfAJob(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIChangesManyJobs(t *testing.T) {
+	server, s := newServer(t)
+	server.Token = "t"
+	h := server.Handler()
+	add(t, s, job.New{Kind: "report"})
+	add(t, s, job.New{Kind: "report"})
+	add(t, s, job.New{Kind: "mail"})
+	if code, body := call(h, "POST", "/api/jobs/bulk/cancel", "t", `{}`); code != 400 {
+		t.Errorf("without a match: %d %s", code, body)
+	}
+	if code, body := call(h, "POST", "/api/jobs/bulk/cancel", "t", `{"kind":"report"}`); code != 200 || body != "{\"changed\":2}\n" {
+		t.Errorf("%d %q", code, body)
+	}
+	if code, body := call(h, "POST", "/api/jobs/bulk/retry-failed", "t", `{"all":true}`); code != 200 || body != "{\"changed\":0}\n" {
+		t.Errorf("%d %q", code, body)
+	}
+}
