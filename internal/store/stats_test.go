@@ -44,3 +44,22 @@ func TestStatsSayWhichQueueIsPaused(t *testing.T) {
 		t.Errorf("%+v, %v", stats, err)
 	}
 }
+
+func TestStatsShowSettingsAndQueuesWithoutJobs(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	enqueue(t, s, job.New{Queue: "b"})
+	if err := s.Limit(ctx, "a", 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Pace(ctx, "b", time.Second); err != nil {
+		t.Fatal(err)
+	}
+	stats, err := s.Stats(ctx)
+	if err != nil || len(stats) != 2 {
+		t.Fatal(stats, err)
+	}
+	if stats[0].Queue != "a" || stats[0].MaxRunning != 3 || stats[1].Interval != time.Second || stats[1].Counts[job.Ready] != 1 {
+		t.Errorf("%+v", stats)
+	}
+}

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -12,10 +13,12 @@ import (
 
 // QueueStats counts the jobs of one queue.
 type QueueStats struct {
-	Paused bool
-	Queue  string
-	Counts map[job.State]int
-	Oldest time.Duration // how long the oldest job that is due has been waiting
+	Queue      string
+	Counts     map[job.State]int
+	Oldest     time.Duration // how long the oldest job that is due has been waiting
+	Paused     bool
+	MaxRunning int           // 0 means no limit
+	Interval   time.Duration // shortest time between two starts, 0 means none
 }
 
 // Stats returns the numbers of every queue, by name.
@@ -48,14 +51,27 @@ func (s *Store) Stats(ctx context.Context) ([]QueueStats, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err = s.db.Query(ctx, `SELECT name FROM queues WHERE paused`)
+	// Queues with settings are listed even when they have no jobs
+	rows, err = s.db.Query(ctx, `SELECT name, paused, coalesce(max_running, 0), interval_ms FROM queues`)
 	if err != nil {
 		return nil, err
 	}
-	paused, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	for i := range out {
-		out[i].Paused = slices.Contains(paused, out[i].Queue)
-	}
+	var (
+		paused     bool
+		maxRunning int
+		interval   int64
+	)
+	_, err = pgx.ForEachRow(rows, []any{&queue, &paused, &maxRunning, &interval}, func() error {
+		i := slices.IndexFunc(out, func(q QueueStats) bool { return q.Queue == queue })
+		if i < 0 {
+			out = append(out, QueueStats{Queue: queue, Counts: map[job.State]int{}})
+			i = len(out) - 1
+		}
+		out[i].Paused, out[i].MaxRunning = paused, maxRunning
+		out[i].Interval = time.Duration(interval) * time.Millisecond
+		return nil
+	})
+	slices.SortFunc(out, func(a, b QueueStats) int { return strings.Compare(a.Queue, b.Queue) })
 	return out, err
 }
 
