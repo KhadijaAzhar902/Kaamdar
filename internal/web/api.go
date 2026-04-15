@@ -48,28 +48,44 @@ func apiError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
+// route is one endpoint of the API.
+type route struct {
+	pattern string
+	handler http.HandlerFunc
+}
+
+// apiRoutes lists every endpoint. openapi.json describes the same list; a test
+// keeps the two in step.
+func (s *Server) apiRoutes() []route {
+	return []route{
+		{"POST /api/jobs", s.apiAdd},
+		{"GET /api/jobs", s.apiList},
+		{"GET /api/jobs/{id}", s.apiGet},
+		{"GET /api/jobs/{id}/events", s.apiEvents},
+		{"POST /api/jobs/{id}/cancel", s.apiChange((*store.Store).Cancel)},
+		{"POST /api/jobs/{id}/retry", s.apiChange((*store.Store).RunAgain)},
+		{"POST /api/jobs/bulk/retry-failed", s.apiBulk((*store.Store).RetryFailed)},
+		{"POST /api/jobs/bulk/cancel", s.apiBulk((*store.Store).CancelMatching)},
+		{"GET /api/queues", s.apiQueues},
+		{"POST /api/queues/{name}/pause", s.apiQueue((*store.Store).Pause)},
+		{"POST /api/queues/{name}/resume", s.apiQueue((*store.Store).Resume)},
+		{"PUT /api/queues/{name}/limits", s.apiLimits},
+		{"GET /api/schedules", s.apiSchedules},
+		{"PUT /api/schedules/{name}", s.apiPutSchedule},
+		{"DELETE /api/schedules/{name}", s.apiDeleteSchedule},
+		{"POST /api/schedules/{name}/run", s.apiRunSchedule},
+	}
+}
+
 // api returns the routes of the HTTP API. Every answer is JSON, errors included.
 func (s *Server) api() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		apiError(w, http.StatusNotFound, "no such endpoint")
 	})
-	mux.HandleFunc("GET /api/jobs/{id}", s.apiGet)
-	mux.HandleFunc("POST /api/jobs", s.apiAdd)
-	mux.HandleFunc("GET /api/jobs", s.apiList)
-	mux.HandleFunc("GET /api/queues", s.apiQueues)
-	mux.HandleFunc("GET /api/schedules", s.apiSchedules)
-	mux.HandleFunc("PUT /api/schedules/{name}", s.apiPutSchedule)
-	mux.HandleFunc("DELETE /api/schedules/{name}", s.apiDeleteSchedule)
-	mux.HandleFunc("POST /api/schedules/{name}/run", s.apiRunSchedule)
-	mux.HandleFunc("POST /api/queues/{name}/pause", s.apiQueue((*store.Store).Pause))
-	mux.HandleFunc("POST /api/queues/{name}/resume", s.apiQueue((*store.Store).Resume))
-	mux.HandleFunc("PUT /api/queues/{name}/limits", s.apiLimits)
-	mux.HandleFunc("POST /api/jobs/bulk/retry-failed", s.apiBulk((*store.Store).RetryFailed))
-	mux.HandleFunc("POST /api/jobs/bulk/cancel", s.apiBulk((*store.Store).CancelMatching))
-	mux.HandleFunc("GET /api/jobs/{id}/events", s.apiEvents)
-	mux.HandleFunc("POST /api/jobs/{id}/cancel", s.apiChange((*store.Store).Cancel))
-	mux.HandleFunc("POST /api/jobs/{id}/retry", s.apiChange((*store.Store).RunAgain))
+	for _, r := range s.apiRoutes() {
+		mux.HandleFunc(r.pattern, r.handler)
+	}
 	return mux
 }
 

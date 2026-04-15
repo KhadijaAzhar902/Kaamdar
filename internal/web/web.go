@@ -13,7 +13,7 @@ import (
 	"kaamdar/internal/store"
 )
 
-//go:embed templates/*.html static/*
+//go:embed templates/*.html static/* openapi.json
 var files embed.FS
 
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
@@ -47,6 +47,9 @@ func (s *Server) Handler() http.Handler {
 	// Refuses forms that other websites send with the visitor's login
 	open := http.NewServeMux()
 	open.HandleFunc("GET /healthz", s.health)
+	open.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFileFS(w, r, files, "openapi.json")
+	})
 	open.Handle("/api/", s.token(s.api().ServeHTTP))
 	open.Handle("/", s.password(http.NewCrossOriginProtection().Handler(mux)))
 	return secure(open)
