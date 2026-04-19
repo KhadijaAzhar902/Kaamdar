@@ -50,3 +50,8 @@ func (s *Store) Workers(ctx context.Context, stale time.Duration) ([]WorkerInfo,
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[WorkerInfo])
 }
+
+// Silent is how long a worker may go without a sign of life before it is no
+// longer listed. A worker reports a third of its lease, every ten seconds by
+// default.
+const Silent = 2 * DefaultLease

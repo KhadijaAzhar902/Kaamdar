@@ -28,6 +28,7 @@ commands:
   show      show one job
   stats     count the jobs of each queue
   worker    run jobs until stopped
+  workers   list the workers that are running
   migrate   create or update the tables
   retry     run a failed or cancelled job again
   version   print the version
@@ -85,6 +86,8 @@ func (a app) run(ctx context.Context, args []string) int {
 		command = a.stats
 	case "worker":
 		command = a.worker
+	case "workers":
+		command = a.workers
 	case "migrate":
 		command = a.migrate
 	default:
