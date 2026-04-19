@@ -20,6 +20,7 @@ func (a app) worker(ctx context.Context, args []string) error {
 		return err
 	}
 	log := slog.New(slog.NewTextHandler(a.stderr, nil))
+	worker.Version = Version
 	registry := &worker.Registry{}
 	demo.Register(registry, log)
 	return a.withStore(ctx, func(s *store.Store) error {

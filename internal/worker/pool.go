@@ -46,6 +46,11 @@ func (w *Worker) Run(ctx context.Context) error {
 		defer wg.Done()
 		w.rescue(ctx)
 	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		w.presence(ctx)
+	}()
 	for range max(w.Concurrency, 1) {
 		wg.Add(1)
 		go func() {
