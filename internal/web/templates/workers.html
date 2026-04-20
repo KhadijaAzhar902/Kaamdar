@@ -1,0 +1,10 @@
+{{template "header" .}}
+<div class="scroll"><table>
+<thead><tr><th>Worker</th><th>Queues</th><th>Kinds</th><th>Running</th><th>Version</th><th>Started</th><th>Last seen</th></tr></thead>
+<tbody>
+{{range .Workers}}<tr><td>{{.ID}}</td><td>{{join .Queues}}</td><td>{{join .Kinds}}</td><td>{{.Running}}/{{.Concurrency}}</td><td>{{.Version}}</td><td>{{when .StartedAt}}</td><td>{{when .SeenAt}}</td></tr>
+{{else}}<tr><td colspan="7">No workers are running. Jobs wait until one starts.</td></tr>
+{{end}}
+</tbody>
+</table></div>
+{{template "footer" .}}

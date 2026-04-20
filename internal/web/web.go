@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"kaamdar/internal/job"
@@ -19,6 +20,7 @@ var files embed.FS
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"duration": func(d time.Duration) string { return d.Round(time.Second).String() },
 	"when":     func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05 UTC") },
+	"join":     func(s []string) string { return strings.Join(s, ", ") },
 }).ParseFS(files, "templates/*.html"))
 
 // Server answers the requests of the dashboard.
@@ -38,6 +40,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /jobs/retry-failed", s.bulk((*store.Store).RetryFailed))
 	mux.HandleFunc("GET /metrics", s.metrics)
 	mux.HandleFunc("GET /schedules", s.schedules)
+	mux.HandleFunc("GET /workers", s.workers)
 	mux.HandleFunc("POST /schedules/{name}/run", s.runSchedule)
 	mux.HandleFunc("POST /queues/{name}/pause", s.queue((*store.Store).Pause))
 	mux.HandleFunc("POST /queues/{name}/resume", s.queue((*store.Store).Resume))
@@ -84,4 +87,13 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	}
 	log.Error("web request", "error", err)
 	http.Error(w, "Something went wrong. The log of the server says what.", http.StatusInternalServerError)
+}
+
+func (s *Server) workers(w http.ResponseWriter, r *http.Request) {
+	workers, err := s.Store.Workers(r.Context(), store.Silent)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.render(w, "workers.html", map[string]any{"Title": "Workers", "Workers": workers})
 }
