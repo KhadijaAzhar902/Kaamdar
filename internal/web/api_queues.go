@@ -77,3 +77,30 @@ func (s *Server) queueAnswer(w http.ResponseWriter, err error) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
+
+type apiWorker struct {
+	ID          string    `json:"id"`
+	Queues      []string  `json:"queues"`
+	Kinds       []string  `json:"kinds"`
+	Running     int       `json:"running"`
+	Concurrency int       `json:"concurrency"`
+	Version     string    `json:"version"`
+	StartedAt   time.Time `json:"started_at"`
+	SeenAt      time.Time `json:"seen_at"`
+}
+
+func (s *Server) apiWorkers(w http.ResponseWriter, r *http.Request) {
+	workers, err := s.Store.Workers(r.Context(), store.Silent)
+	if err != nil {
+		s.apiFail(w, err)
+		return
+	}
+	out := struct {
+		Workers []apiWorker `json:"workers"`
+	}{Workers: make([]apiWorker, 0, len(workers))}
+	for _, x := range workers {
+		out.Workers = append(out.Workers, apiWorker{ID: x.ID, Queues: x.Queues, Kinds: x.Kinds, Running: x.Running,
+			Concurrency: x.Concurrency, Version: x.Version, StartedAt: x.StartedAt, SeenAt: x.SeenAt})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
