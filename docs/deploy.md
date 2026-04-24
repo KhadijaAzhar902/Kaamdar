@@ -18,6 +18,8 @@ The `kaamdar worker` command only knows the example jobs. Your own jobs run in y
 | `KAAMDAR_DATABASE_URL` | the PostgreSQL database (required) |
 | `KAAMDAR_PASSWORD` | dashboard password, needed to listen beyond this computer |
 | `KAAMDAR_TOKEN` | API token; without it the API is off |
+| `KAAMDAR_LOG_FORMAT` | `text` (default) or `json` for log collectors |
+| `KAAMDAR_LOG_LEVEL` | `debug`, `info` (default), `warn` or `error` |
 
 ## With Docker Compose
 

@@ -49,3 +49,13 @@ func TestServeUntilTheContextEnds(t *testing.T) {
 		t.Errorf("%q, %v", body, err)
 	}
 }
+
+func TestServeRefusesABadLogSetting(t *testing.T) {
+	var stdout, stderr strings.Builder
+	a := app{stdout: &stdout, stderr: &stderr, getenv: func(k string) string {
+		return map[string]string{"KAAMDAR_DATABASE_URL": "postgres://127.0.0.1:1/none", "KAAMDAR_LOG_FORMAT": "xml"}[k]
+	}}
+	if code := a.run(context.Background(), []string{"serve"}); code != 1 || !strings.Contains(stderr.String(), "KAAMDAR_LOG_FORMAT") {
+		t.Errorf("%d %q", code, stderr.String())
+	}
+}

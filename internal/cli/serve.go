@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/http"
 	"time"
 
+	"kaamdar/internal/config"
 	"kaamdar/internal/store"
 	"kaamdar/internal/web"
 )
@@ -36,8 +36,11 @@ func (a app) serve(ctx context.Context, args []string) error {
 	if password == "" && !local(*address) {
 		return errors.New("set KAAMDAR_PASSWORD before listening on an address that others can reach")
 	}
+	log, err := config.Logger(a.getenv, a.stderr)
+	if err != nil {
+		return err
+	}
 	return a.withStore(ctx, func(s *store.Store) error {
-		log := slog.New(slog.NewTextHandler(a.stderr, nil))
 		handler := (&web.Server{Store: s, Logger: log, Password: password,
 			Token: a.getenv("KAAMDAR_TOKEN")}).Handler()
 		listener, err := net.Listen("tcp", *address)

@@ -11,7 +11,12 @@ import (
 
 func TestWorkerRunsQueuedJobs(t *testing.T) {
 	url := testdb.URL(t)
-	getenv := func(string) string { return url }
+	getenv := func(key string) string {
+		if key == "KAAMDAR_DATABASE_URL" {
+			return url
+		}
+		return ""
+	}
 	var out, errs strings.Builder
 	a := app{stdout: &out, stderr: &errs, getenv: getenv}
 	a.run(context.Background(), []string{"migrate"})

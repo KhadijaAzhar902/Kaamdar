@@ -2,10 +2,10 @@ package cli
 
 import (
 	"context"
-	"log/slog"
 	"strings"
 	"time"
 
+	"kaamdar/internal/config"
 	"kaamdar/internal/demo"
 	"kaamdar/internal/store"
 	"kaamdar/internal/worker"
@@ -19,7 +19,10 @@ func (a app) worker(ctx context.Context, args []string) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	log := slog.New(slog.NewTextHandler(a.stderr, nil))
+	log, err := config.Logger(a.getenv, a.stderr)
+	if err != nil {
+		return err
+	}
 	worker.Version = Version
 	registry := &worker.Registry{}
 	demo.Register(registry, log)
