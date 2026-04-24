@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"kaamdar"
 	"kaamdar/internal/testdb"
@@ -159,4 +160,24 @@ func TestHistory(t *testing.T) {
 	if err != nil || len(events) != 2 || events[1].State != kaamdar.Cancelled {
 		t.Errorf("%+v, %v", events, err)
 	}
+}
+
+func TestWorkersWhileOneRuns(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	client := newClient(t)
+	var registry kaamdar.Registry
+	registry.Handle("greet", func(context.Context, kaamdar.Job) error { return nil })
+	w := client.NewWorker(&registry)
+	done := make(chan error)
+	go func() { done <- w.Run(ctx) }()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if workers, err := client.Workers(context.Background()); err == nil && len(workers) == 1 {
+			return
+		}
+	}
+	t.Error("the worker was never listed")
 }
