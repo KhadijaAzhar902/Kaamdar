@@ -48,3 +48,13 @@ func TestWorkerRunsQueuedJobs(t *testing.T) {
 		t.Errorf("show: %q\n%s", out.String(), errs.String())
 	}
 }
+
+func TestWorkerRefusesBadSettings(t *testing.T) {
+	kaamdar := newApp(t)
+	for _, args := range [][]string{{"--lease", "1s"}, {"--grace", "0s"}, {"--concurrency", "0"}} {
+		code, _, errs := kaamdar(append([]string{"worker"}, args...)...)
+		if code != 1 || !strings.Contains(errs, "must be") {
+			t.Errorf("%v: %d %q", args, code, errs)
+		}
+	}
+}
