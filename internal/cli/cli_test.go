@@ -30,3 +30,11 @@ func TestRun(t *testing.T) {
 		})
 	}
 }
+
+func TestVersionWithDetails(t *testing.T) {
+	var out, errs strings.Builder
+	code := Run(context.Background(), []string{"version", "-v"}, &out, &errs)
+	if code != 0 || !strings.Contains(out.String(), "go        go") {
+		t.Errorf("%d %q", code, out.String())
+	}
+}

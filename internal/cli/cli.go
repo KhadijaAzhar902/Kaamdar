@@ -31,7 +31,7 @@ commands:
   workers   list the workers that are running
   migrate   create or update the tables
   retry     run a failed or cancelled job again
-  version   print the version
+  version   print the version, -v for build details
 
 Set KAAMDAR_DATABASE_URL to the address of the PostgreSQL database.
 `
@@ -64,8 +64,7 @@ func (a app) run(ctx context.Context, args []string) int {
 	var command func(context.Context, []string) error
 	switch args[0] {
 	case "version":
-		fmt.Fprintln(a.stdout, "kaamdar", Version)
-		return 0
+		return a.version(args[1:])
 	case "cancel":
 		command = a.cancel
 	case "retry":
