@@ -53,3 +53,46 @@ func TestWaitingForAMissingOrCancelledJobIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestTheLastFinishedJobReleasesTheWaitingOne(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	first := enqueue(t, s, job.New{})
+	second := enqueue(t, s, job.New{})
+	after := enqueue(t, s, job.New{After: []int64{first.ID, second.ID}})
+	for i := range 2 {
+		j, _ := claim(t, s)
+		if err := s.Complete(ctx, j); err != nil {
+			t.Fatal(err)
+		}
+		got := get(t, s, after.ID)
+		if want := []job.State{job.Waiting, job.Ready}[i]; got.State != want || got.Pending != 1-i {
+			t.Errorf("after %d done: %s, waiting for %d", i+1, got.State, got.Pending)
+		}
+	}
+}
+
+func TestAFailedJobKeepsTheOthersWaiting(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	first := enqueue(t, s, job.New{MaxAttempts: 1})
+	after := enqueue(t, s, job.New{After: []int64{first.ID}})
+	j, _ := claim(t, s)
+	if err := s.Fail(ctx, j, "broken"); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, s, after.ID); got.State != job.Waiting {
+		t.Fatalf("state %s", got.State)
+	}
+	// Once repaired and run again, the waiting job goes on
+	if err := s.RunAgain(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	j, _ = claim(t, s)
+	if err := s.Complete(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, s, after.ID); got.State != job.Ready {
+		t.Errorf("state %s", got.State)
+	}
+}
