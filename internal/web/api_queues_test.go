@@ -24,7 +24,7 @@ func TestAPIControlsQueues(t *testing.T) {
 		}
 	}
 	code, body := call(h, "GET", "/api/queues", "t", "")
-	want := `{"queue":"mail","counts":{"cancelled":0,"done":0,"failed":0,"ready":0,"running":0},"oldest_waiting_seconds":0,"paused":true,"max_running":2,"interval_ms":500}`
+	want := `{"queue":"mail","counts":{"cancelled":0,"done":0,"failed":0,"ready":0,"running":0,"waiting":0},"oldest_waiting_seconds":0,"paused":true,"max_running":2,"interval_ms":500}`
 	if code != 200 || !strings.Contains(body, want) {
 		t.Errorf("%d %s", code, body)
 	}

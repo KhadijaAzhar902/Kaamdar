@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -14,6 +15,7 @@ const (
 	DefaultMaxAttempts = 5
 	MaxAttemptsLimit   = 100
 	MaxPayload         = 256 * 1024
+	MaxAfter           = 10000
 )
 
 var name = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,63}$`)
@@ -31,6 +33,7 @@ type New struct {
 	RunAt       time.Time     // zero means now
 	Timeout     time.Duration // limit of one attempt, 0 means none
 	UniqueKey   string        // if a job of the queue has this key, no second one is added
+	After       []int64       // jobs that must be done before this one starts
 }
 
 // ErrInvalid is wrapped by every error about the content of a new job.
@@ -64,6 +67,10 @@ func (n *New) Normalize() error {
 		return fmt.Errorf("%w: payload is larger than %d bytes", ErrInvalid, MaxPayload)
 	case !json.Valid(n.Payload):
 		return fmt.Errorf("%w: payload is not JSON", ErrInvalid)
+	case len(n.After) > MaxAfter:
+		return fmt.Errorf("%w: a job can wait for at most %d jobs", ErrInvalid, MaxAfter)
 	}
+	slices.Sort(n.After)
+	n.After = slices.Compact(n.After)
 	return nil
 }

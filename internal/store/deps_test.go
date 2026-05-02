@@ -1,0 +1,55 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"kaamdar/internal/job"
+)
+
+func TestAJobWaitsForTheJobsItNeeds(t *testing.T) {
+	s := newStore(t)
+	first := enqueue(t, s, job.New{})
+	second := enqueue(t, s, job.New{})
+	after := enqueue(t, s, job.New{After: []int64{second.ID, first.ID, first.ID}})
+	if after.State != job.Waiting || after.Pending != 2 {
+		t.Fatalf("state %s, waiting for %d", after.State, after.Pending)
+	}
+	// Only the two it waits for can be claimed
+	for range 2 {
+		if j, ok := claim(t, s); !ok || j.ID == after.ID {
+			t.Fatalf("claimed %d, %v", j.ID, ok)
+		}
+	}
+	if _, ok := claim(t, s); ok {
+		t.Error("a waiting job was claimed")
+	}
+}
+
+func TestAJobAfterFinishedJobsIsReadyAtOnce(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	enqueue(t, s, job.New{})
+	done, _ := claim(t, s)
+	if err := s.Complete(ctx, done); err != nil {
+		t.Fatal(err)
+	}
+	if j := enqueue(t, s, job.New{After: []int64{done.ID}}); j.State != job.Ready || j.Pending != 0 {
+		t.Errorf("state %s, waiting for %d", j.State, j.Pending)
+	}
+}
+
+func TestWaitingForAMissingOrCancelledJobIsRefused(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	cancelled := enqueue(t, s, job.New{})
+	if err := s.Cancel(ctx, cancelled.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{cancelled.ID, 999} {
+		if _, err := s.Enqueue(ctx, job.New{Kind: "test", After: []int64{id}}); !errors.Is(err, job.ErrInvalid) {
+			t.Errorf("after %d: %v", id, err)
+		}
+	}
+}

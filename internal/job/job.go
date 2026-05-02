@@ -11,6 +11,7 @@ type State string
 
 // The states a job can be in.
 const (
+	Waiting   State = "waiting"   // waiting for other jobs to be done
 	Ready     State = "ready"     // waiting for a worker, possibly until a later time
 	Running   State = "running"   // a worker is on it
 	Done      State = "done"      // finished successfully
@@ -19,7 +20,7 @@ const (
 )
 
 // States lists every state, in the order of a job's life.
-var States = []State{Ready, Running, Done, Failed, Cancelled}
+var States = []State{Waiting, Ready, Running, Done, Failed, Cancelled}
 
 // Finished reports whether a job in this state will not run again by itself.
 func (s State) Finished() bool { return s == Done || s == Failed || s == Cancelled }
@@ -42,4 +43,5 @@ type Job struct {
 	LeaseOwner  string     // the worker that runs or last ran the job
 	LeaseToken  int64      // proves which claim a result belongs to
 	LeaseUntil  *time.Time // only while running
+	Pending     int        // jobs it still waits for
 }
