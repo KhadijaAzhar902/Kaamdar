@@ -96,3 +96,19 @@ func TestAFailedJobKeepsTheOthersWaiting(t *testing.T) {
 		t.Errorf("state %s", got.State)
 	}
 }
+
+func TestCancellingAJobCancelsTheChainBehindIt(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	first := enqueue(t, s, job.New{})
+	second := enqueue(t, s, job.New{After: []int64{first.ID}})
+	third := enqueue(t, s, job.New{After: []int64{second.ID}})
+	if err := s.Cancel(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{second.ID, third.ID} {
+		if got := get(t, s, id); got.State != job.Cancelled || got.LastError == "" {
+			t.Errorf("job %d: %s %q", id, got.State, got.LastError)
+		}
+	}
+}
