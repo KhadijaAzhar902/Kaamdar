@@ -34,11 +34,37 @@ func (s *Store) change(ctx context.Context, id int64, update string) error {
 }
 
 // RunAgain puts a failed or cancelled job back into the queue with all its
-// attempts.
+// attempts. A job that still has unfinished jobs to wait for waits again.
 func (s *Store) RunAgain(ctx context.Context, id int64) error {
-	return s.change(ctx, id, `
-		UPDATE jobs SET state = 'ready', attempts = 0, run_at = now(), finished_at = NULL
-		WHERE id = $1 AND state IN ('failed', 'cancelled')`)
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	// Lock what it waits for, so that none of them finishes unnoticed
+	var pending int
+	err = tx.QueryRow(ctx, `
+		SELECT count(*) FROM (
+			SELECT p.state FROM job_deps d JOIN jobs p ON p.id = d.depends_on
+			WHERE d.job_id = $1 FOR SHARE OF p) deps
+		WHERE state <> 'done'`, id).Scan(&pending)
+	if err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE jobs SET attempts = 0, run_at = now(), finished_at = NULL, pending_deps = $2,
+			state = CASE WHEN $2 > 0 THEN 'waiting' ELSE 'ready' END
+		WHERE id = $1 AND state IN ('failed', 'cancelled')`, id, pending)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		if _, err := s.Get(ctx, id); errors.Is(err, ErrNotFound) {
+			return ErrNotFound
+		}
+		return ErrState
+	}
+	return tx.Commit(ctx)
 }
 
 // Purge deletes finished jobs that ended longer ago than keep, with their

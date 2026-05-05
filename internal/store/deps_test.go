@@ -112,3 +112,19 @@ func TestCancellingAJobCancelsTheChainBehindIt(t *testing.T) {
 		}
 	}
 }
+
+func TestRunningACancelledJobAgainWaitsAgain(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	first := enqueue(t, s, job.New{})
+	after := enqueue(t, s, job.New{After: []int64{first.ID}})
+	if err := s.Cancel(ctx, after.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RunAgain(ctx, after.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, s, after.ID); got.State != job.Waiting || got.Pending != 1 {
+		t.Errorf("%s, waiting for %d", got.State, got.Pending)
+	}
+}
