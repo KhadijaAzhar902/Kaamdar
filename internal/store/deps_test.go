@@ -128,3 +128,22 @@ func TestRunningACancelledJobAgainWaitsAgain(t *testing.T) {
 		t.Errorf("%s, waiting for %d", got.State, got.Pending)
 	}
 }
+
+func TestRunAgainExplainsACancelledJobToWaitFor(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	first := enqueue(t, s, job.New{})
+	after := enqueue(t, s, job.New{After: []int64{first.ID}})
+	if err := s.Cancel(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RunAgain(ctx, after.ID); !errors.Is(err, ErrState) {
+		t.Fatalf("got %v", err)
+	}
+	// In the right order both run again
+	for _, id := range []int64{first.ID, after.ID} {
+		if err := s.RunAgain(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

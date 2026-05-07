@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -43,13 +44,16 @@ func (s *Store) RunAgain(ctx context.Context, id int64) error {
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	// Lock what it waits for, so that none of them finishes unnoticed
 	var pending int
+	var cancelled *int64
 	err = tx.QueryRow(ctx, `
-		SELECT count(*) FROM (
-			SELECT p.state FROM job_deps d JOIN jobs p ON p.id = d.depends_on
-			WHERE d.job_id = $1 FOR SHARE OF p) deps
-		WHERE state <> 'done'`, id).Scan(&pending)
+		SELECT count(*) FILTER (WHERE state <> 'done'), min(id) FILTER (WHERE state = 'cancelled') FROM (
+			SELECT p.id, p.state FROM job_deps d JOIN jobs p ON p.id = d.depends_on
+			WHERE d.job_id = $1 FOR SHARE OF p) deps`, id).Scan(&pending, &cancelled)
 	if err != nil {
 		return err
+	}
+	if cancelled != nil {
+		return fmt.Errorf("%w: job %d that it waits for is cancelled; run that one again first", ErrState, *cancelled)
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE jobs SET attempts = 0, run_at = now(), finished_at = NULL, pending_deps = $2,
