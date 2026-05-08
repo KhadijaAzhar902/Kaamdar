@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -81,5 +82,21 @@ func TestRetryWaitsBeforeTheNextAttempt(t *testing.T) {
 	}
 	if _, ok := claim(t, s); ok {
 		t.Error("claimed before its time")
+	}
+}
+
+func TestCompleteSavesTheResult(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	enqueue(t, s, job.New{})
+	j, _ := claim(t, s)
+	if err := s.CompleteWith(ctx, j, json.RawMessage("nope")); !errors.Is(err, job.ErrInvalid) {
+		t.Errorf("not JSON: %v", err)
+	}
+	if err := s.CompleteWith(ctx, j, json.RawMessage(`{"rows":42}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, s, j.ID); string(got.Result) != `{"rows": 42}` {
+		t.Errorf("result %s", got.Result)
 	}
 }

@@ -23,13 +23,13 @@ type Store struct {
 func New(db *pgxpool.Pool) *Store { return &Store{db: db} }
 
 const columns = `id, queue, kind, payload, state, attempts, max_attempts, run_at, created_at, finished_at, last_error,
-lease_owner, lease_token, lease_until, timeout_ms, priority, pending_deps`
+lease_owner, lease_token, lease_until, timeout_ms, priority, pending_deps, result`
 
 func scan(row pgx.Row) (job.Job, error) {
 	var j job.Job
 	var timeout int64
 	err := row.Scan(&j.ID, &j.Queue, &j.Kind, &j.Payload, &j.State, &j.Attempts, &j.MaxAttempts,
-		&j.RunAt, &j.CreatedAt, &j.FinishedAt, &j.LastError, &j.LeaseOwner, &j.LeaseToken, &j.LeaseUntil, &timeout, &j.Priority, &j.Pending)
+		&j.RunAt, &j.CreatedAt, &j.FinishedAt, &j.LastError, &j.LeaseOwner, &j.LeaseToken, &j.LeaseUntil, &timeout, &j.Priority, &j.Pending, &j.Result)
 	j.Timeout = time.Duration(timeout) * time.Millisecond
 	return j, err
 }

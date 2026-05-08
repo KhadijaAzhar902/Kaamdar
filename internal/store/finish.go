@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -43,9 +45,23 @@ func clip(s string) string {
 
 // Complete marks a running job as done.
 func (s *Store) Complete(ctx context.Context, j job.Job) error {
+	return s.CompleteWith(ctx, j, nil)
+}
+
+// MaxResult is the largest result a job may save.
+const MaxResult = job.MaxPayload
+
+// CompleteWith marks a running job as done and saves its result.
+func (s *Store) CompleteWith(ctx context.Context, j job.Job, result json.RawMessage) error {
+	if len(result) > MaxResult {
+		return fmt.Errorf("%w: the result is larger than %d bytes", job.ErrInvalid, MaxResult)
+	}
+	if result != nil && !json.Valid(result) {
+		return fmt.Errorf("%w: the result is not JSON", job.ErrInvalid)
+	}
 	tag, err := s.db.Exec(ctx, `
-		UPDATE jobs SET state = 'done', finished_at = now(), last_error = '', lease_until = NULL
-		WHERE `+held, j.ID, j.LeaseToken)
+		UPDATE jobs SET state = 'done', finished_at = now(), last_error = '', lease_until = NULL, result = $3
+		WHERE `+held, j.ID, j.LeaseToken, result)
 	if err != nil {
 		return err
 	}
