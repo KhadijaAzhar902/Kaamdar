@@ -17,8 +17,35 @@ type run struct {
 	job   job.Job
 	saved map[string]json.RawMessage
 
-	mu   sync.Mutex
-	seen map[string]bool
+	mu     sync.Mutex
+	seen   map[string]bool
+	result json.RawMessage
+}
+
+func (r *run) output() json.RawMessage {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.result
+}
+
+// SetResult keeps v as the result of the job, to be saved when the handler
+// succeeds. Calling it again replaces the value.
+func SetResult(ctx context.Context, v any) error {
+	r, ok := ctx.Value(runKey{}).(*run)
+	if !ok {
+		return errors.New("worker: SetResult can only be used inside a handler")
+	}
+	encoded, err := json.Marshal(v)
+	if err != nil {
+		return Permanent(fmt.Errorf("worker: the result cannot be saved: %w", err))
+	}
+	if len(encoded) > store.MaxResult {
+		return Permanent(fmt.Errorf("worker: the result is larger than %d bytes", store.MaxResult))
+	}
+	r.mu.Lock()
+	r.result = encoded
+	r.mu.Unlock()
+	return nil
 }
 
 type runKey struct{}

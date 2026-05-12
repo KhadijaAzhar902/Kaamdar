@@ -69,8 +69,8 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	if err != nil {
 		return err // the lease ends by itself and the job is tried again
 	}
-	work, lost := context.WithCancelCause(context.WithValue(ctx, runKey{},
-		&run{store: w.Store, job: j, saved: saved, seen: map[string]bool{}}))
+	current := &run{store: w.Store, job: j, saved: saved, seen: map[string]bool{}}
+	work, lost := context.WithCancelCause(context.WithValue(ctx, runKey{}, current))
 	beating, stop := context.WithCancel(save)
 	stopped := make(chan struct{})
 	go func() {
@@ -108,7 +108,7 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 		err = w.Store.Fail(save, j, err.Error())
 	default:
 		log.Info("job done")
-		err = w.Store.Complete(save, j)
+		err = w.Store.CompleteWith(save, j, current.output())
 	}
 	if errors.Is(err, store.ErrLeaseLost) {
 		log.Warn("job was taken away, result dropped")
