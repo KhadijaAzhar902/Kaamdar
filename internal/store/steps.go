@@ -44,3 +44,25 @@ func (s *Store) Steps(ctx context.Context, id int64) (map[string]json.RawMessage
 	}
 	return steps, rows.Err()
 }
+
+// Results returns the results of the jobs that job id waited for, by number.
+// A job that saved no result has none in the map.
+func (s *Store) Results(ctx context.Context, id int64) (map[int64]json.RawMessage, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT p.id, p.result FROM job_deps d JOIN jobs p ON p.id = d.depends_on
+		WHERE d.job_id = $1 AND p.result IS NOT NULL`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	results := map[int64]json.RawMessage{}
+	for rows.Next() {
+		var parent int64
+		var result json.RawMessage
+		if err := rows.Scan(&parent, &result); err != nil {
+			return nil, err
+		}
+		results[parent] = result
+	}
+	return results, rows.Err()
+}

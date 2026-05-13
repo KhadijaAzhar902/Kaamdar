@@ -100,3 +100,13 @@ func IdempotencyKey(ctx context.Context, step string) string {
 	}
 	return fmt.Sprintf("kaamdar-%d-%s", r.job.ID, step)
 }
+
+// DependencyResults returns the results of the jobs this job waited for, by
+// job number. Use it in the job that joins the work of many others.
+func DependencyResults(ctx context.Context) (map[int64]json.RawMessage, error) {
+	r, ok := ctx.Value(runKey{}).(*run)
+	if !ok {
+		return nil, errors.New("worker: DependencyResults can only be used inside a handler")
+	}
+	return r.store.Results(ctx, r.job.ID)
+}
