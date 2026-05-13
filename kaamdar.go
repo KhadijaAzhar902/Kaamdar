@@ -24,6 +24,7 @@ type (
 
 // The states a job can be in.
 const (
+	Waiting   = job.Waiting
 	Ready     = job.Ready
 	Running   = job.Running
 	Done      = job.Done

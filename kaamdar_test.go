@@ -2,6 +2,7 @@ package kaamdar_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http/httptest"
 	"testing"
@@ -180,4 +181,57 @@ func TestWorkersWhileOneRuns(t *testing.T) {
 		}
 	}
 	t.Error("the worker was never listed")
+}
+
+func TestAWorkflowFromTheLibrary(t *testing.T) {
+	ctx := context.Background()
+	client := newClient(t)
+	var registry kaamdar.Registry
+	registry.Handle("square", func(ctx context.Context, j kaamdar.Job) error {
+		var n int
+		if err := json.Unmarshal(j.Payload, &n); err != nil {
+			return kaamdar.Permanent(err)
+		}
+		return kaamdar.SetResult(ctx, n*n)
+	})
+	registry.Handle("sum", func(ctx context.Context, _ kaamdar.Job) error {
+		results, err := kaamdar.DependencyResults(ctx)
+		if err != nil {
+			return err
+		}
+		total := 0
+		for _, raw := range results {
+			var n int
+			if err := json.Unmarshal(raw, &n); err != nil {
+				return err
+			}
+			total += n
+		}
+		return kaamdar.SetResult(ctx, total)
+	})
+	var parts []int64
+	for _, n := range []string{"1", "2", "3"} {
+		j, err := client.Enqueue(ctx, kaamdar.NewJob{Kind: "square", Payload: json.RawMessage(n)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts = append(parts, j.ID)
+	}
+	sum, err := client.Enqueue(ctx, kaamdar.NewJob{Kind: "sum", After: parts})
+	if err != nil || sum.State != kaamdar.Waiting {
+		t.Fatal(sum.State, err)
+	}
+	w := client.NewWorker(&registry)
+	for {
+		ran, err := w.RunOne(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ran {
+			break
+		}
+	}
+	if got, _ := client.Get(ctx, sum.ID); string(got.Result) != "14" {
+		t.Errorf("%s %s", got.State, got.Result)
+	}
 }

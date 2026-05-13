@@ -2,6 +2,7 @@ package kaamdar
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"kaamdar/internal/retry"
@@ -39,3 +40,11 @@ func Permanent(err error) error { return worker.Permanent(err) }
 
 // RetryAfter asks for the next attempt after wait instead of the usual backoff.
 func RetryAfter(err error, wait time.Duration) error { return worker.RetryAfter(err, wait) }
+
+// SetResult keeps v as the result of the job, saved when the handler succeeds.
+func SetResult(ctx context.Context, v any) error { return worker.SetResult(ctx, v) }
+
+// DependencyResults returns the results of the jobs this job waited for.
+func DependencyResults(ctx context.Context) (map[int64]json.RawMessage, error) {
+	return worker.DependencyResults(ctx)
+}
