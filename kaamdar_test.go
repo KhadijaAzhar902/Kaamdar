@@ -235,3 +235,15 @@ func TestAWorkflowFromTheLibrary(t *testing.T) {
 		t.Errorf("%s %s", got.State, got.Result)
 	}
 }
+
+func TestABatchFromTheLibrary(t *testing.T) {
+	ctx := context.Background()
+	client := newClient(t)
+	ids, then, err := client.EnqueueBatch(ctx, kaamdar.Batch{
+		Jobs: []kaamdar.NewJob{{Kind: "resize"}, {Kind: "resize"}},
+		Then: &kaamdar.NewJob{Kind: "publish"},
+	})
+	if err != nil || len(ids) != 2 || then.Pending != 2 {
+		t.Errorf("%v %+v %v", ids, then, err)
+	}
+}
