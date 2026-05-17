@@ -680,6 +680,68 @@
           }
         }
       }
+    },
+    "/api/batches": {
+      "post": {
+        "summary": "Add many jobs, and optionally one that starts when they are all done; all or none",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "jobs"
+                ],
+                "properties": {
+                  "jobs": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10000,
+                    "items": {
+                      "$ref": "#/components/schemas/NewJob"
+                    }
+                  },
+                  "then": {
+                    "$ref": "#/components/schemas/NewJob"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "then": {
+                      "$ref": "#/components/schemas/Job"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -710,6 +772,7 @@
       "State": {
         "type": "string",
         "enum": [
+          "waiting",
           "ready",
           "running",
           "done",
@@ -756,6 +819,14 @@
           "unique_key": {
             "type": "string",
             "maxLength": 200
+          },
+          "after": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "jobs that must be done first"
           }
         }
       },
@@ -799,6 +870,13 @@
           "finished_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "pending": {
+            "type": "integer",
+            "description": "jobs it still waits for"
+          },
+          "result": {
+            "description": "what the handler saved"
           }
         }
       },

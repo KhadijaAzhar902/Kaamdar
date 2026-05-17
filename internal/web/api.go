@@ -30,12 +30,14 @@ type apiJob struct {
 	RunAt       time.Time       `json:"run_at"`
 	CreatedAt   time.Time       `json:"created_at"`
 	FinishedAt  *time.Time      `json:"finished_at,omitempty"`
+	Pending     int             `json:"pending,omitempty"`
+	Result      json.RawMessage `json:"result,omitempty"`
 }
 
 func toAPI(j job.Job) apiJob {
 	return apiJob{ID: j.ID, Kind: j.Kind, Queue: j.Queue, State: j.State, Attempts: j.Attempts,
 		MaxAttempts: j.MaxAttempts, Priority: j.Priority, Payload: j.Payload, Error: j.LastError,
-		RunAt: j.RunAt, CreatedAt: j.CreatedAt, FinishedAt: j.FinishedAt}
+		RunAt: j.RunAt, CreatedAt: j.CreatedAt, FinishedAt: j.FinishedAt, Pending: j.Pending, Result: j.Result}
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -60,6 +62,7 @@ func (s *Server) apiRoutes() []route {
 	return []route{
 		{"POST /api/jobs", s.apiAdd},
 		{"GET /api/jobs", s.apiList},
+		{"POST /api/batches", s.apiBatch},
 		{"GET /api/jobs/{id}", s.apiGet},
 		{"GET /api/jobs/{id}/events", s.apiEvents},
 		{"POST /api/jobs/{id}/cancel", s.apiChange((*store.Store).Cancel)},
@@ -143,10 +146,23 @@ type apiNew struct {
 	DelaySeconds   int             `json:"delay_seconds"`
 	TimeoutSeconds int             `json:"timeout_seconds"`
 	UniqueKey      string          `json:"unique_key"`
+	After          []int64         `json:"after"`
+}
+
+func (in apiNew) toNew() job.New {
+	n := job.New{Kind: in.Kind, Queue: in.Queue, Payload: in.Payload, Priority: in.Priority, After: in.After,
+		MaxAttempts: in.MaxAttempts, Timeout: time.Duration(in.TimeoutSeconds) * time.Second, UniqueKey: in.UniqueKey}
+	if in.DelaySeconds > 0 {
+		n.RunAt = time.Now().Add(time.Duration(in.DelaySeconds) * time.Second)
+	}
+	return n
 }
 
 // maxBody leaves room for the largest payload and the other fields.
 const maxBody = job.MaxPayload + 4096
+
+// maxBatchBody limits a batch to 16 MiB, whatever its jobs hold.
+const maxBatchBody = 16 << 20
 
 // apiAdd adds a job. Sending a request with the same unique_key again answers
 // 200 with the job that exists, so a client can safely repeat it.
@@ -155,12 +171,7 @@ func (s *Server) apiAdd(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	n := job.New{Kind: in.Kind, Queue: in.Queue, Payload: in.Payload, Priority: in.Priority,
-		MaxAttempts: in.MaxAttempts, Timeout: time.Duration(in.TimeoutSeconds) * time.Second, UniqueKey: in.UniqueKey}
-	if in.DelaySeconds > 0 {
-		n.RunAt = time.Now().Add(time.Duration(in.DelaySeconds) * time.Second)
-	}
-	switch j, err := s.Store.Enqueue(r.Context(), n); {
+	switch j, err := s.Store.Enqueue(r.Context(), in.toNew()); {
 	case errors.Is(err, store.ErrDuplicate):
 		writeJSON(w, http.StatusOK, toAPI(j))
 	case errors.Is(err, job.ErrInvalid):
@@ -299,4 +310,43 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// apiBatch adds many jobs and an optional job that joins them, all or none.
+func (s *Server) apiBatch(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Jobs []apiNew `json:"jobs"`
+		Then *apiNew  `json:"then"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBatchBody))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&in); err != nil {
+		apiError(w, http.StatusBadRequest, "the body is not valid: "+err.Error())
+		return
+	}
+	b := store.Batch{Jobs: make([]job.New, len(in.Jobs))}
+	for i, n := range in.Jobs {
+		b.Jobs[i] = n.toNew()
+	}
+	if in.Then != nil {
+		then := in.Then.toNew()
+		b.Then = &then
+	}
+	ids, then, err := s.Store.EnqueueBatch(r.Context(), b)
+	switch {
+	case errors.Is(err, job.ErrInvalid):
+		apiError(w, http.StatusBadRequest, err.Error())
+	case err != nil:
+		s.apiFail(w, err)
+	default:
+		out := struct {
+			Jobs []int64 `json:"jobs"`
+			Then *apiJob `json:"then,omitempty"`
+		}{Jobs: ids}
+		if then != nil {
+			j := toAPI(*then)
+			out.Then = &j
+		}
+		writeJSON(w, http.StatusCreated, out)
+	}
 }
