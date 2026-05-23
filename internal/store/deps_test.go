@@ -147,3 +147,17 @@ func TestRunAgainExplainsACancelledJobToWaitFor(t *testing.T) {
 		}
 	}
 }
+
+func TestLinksGoBothWays(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	first := enqueue(t, s, job.New{Kind: "a"})
+	after := enqueue(t, s, job.New{Kind: "b", After: []int64{first.ID}})
+	waits, needed, err := s.Links(ctx, after.ID)
+	if err != nil || len(waits) != 1 || waits[0].ID != first.ID || waits[0].State != job.Ready || len(needed) != 0 {
+		t.Errorf("%+v %+v %v", waits, needed, err)
+	}
+	if _, needed, _ := s.Links(ctx, first.ID); len(needed) != 1 || needed[0].Kind != "b" {
+		t.Errorf("%+v", needed)
+	}
+}
