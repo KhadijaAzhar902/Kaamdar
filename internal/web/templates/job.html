@@ -1,6 +1,6 @@
 {{template "header" .}}
 {{with .Job}}
-{{if or (eq .State "ready") (eq .State "running")}}<form method="post" action="/jobs/{{.ID}}/cancel"><button>Cancel job</button></form>{{end}}
+{{if or (eq .State "waiting") (eq .State "ready") (eq .State "running")}}<form method="post" action="/jobs/{{.ID}}/cancel"><button>Cancel job</button></form>{{end}}
 {{if or (eq .State "failed") (eq .State "cancelled")}}<form method="post" action="/jobs/{{.ID}}/retry"><button>Run again</button></form>{{end}}
 <div class="scroll"><table>
 <tr><th>State</th><td>{{.State}}</td></tr>
@@ -8,11 +8,17 @@
 <tr><th>Queue</th><td>{{.Queue}}</td></tr>
 <tr><th>Attempts</th><td>{{.Attempts}} of {{.MaxAttempts}}</td></tr>
 <tr><th>Next run</th><td>{{when .RunAt}}</td></tr>
+{{if .Pending}}<tr><th>Waiting for</th><td>{{.Pending}} more jobs</td></tr>{{end}}
 </table></div>
 <h2>Payload</h2>
 <pre>{{printf "%s" .Payload}}</pre>
 {{with .LastError}}<h2>Last error</h2><pre>{{.}}</pre>{{end}}
+{{with .Result}}<h2>Result</h2><pre>{{printf "%s" .}}</pre>{{end}}
 {{end}}
+{{with .WaitsFor}}<h2>Waits for</h2>
+<p>{{range .}}<a href="/jobs/{{.ID}}">{{.ID}} {{.Kind}}</a> ({{.State}}) {{end}}</p>{{end}}
+{{with .NeededBy}}<h2>Needed by</h2>
+<p>{{range .}}<a href="/jobs/{{.ID}}">{{.ID}} {{.Kind}}</a> ({{.State}}) {{end}}</p>{{end}}
 {{with .Steps}}<h2>Finished steps</h2>
 <div class="scroll"><table>{{range $name, $result := .}}<tr><th>{{$name}}</th><td><code>{{printf "%s" $result}}</code></td></tr>{{end}}</table></div>{{end}}
 <h2>History</h2>

@@ -70,3 +70,17 @@ func TestCancelAndRunAgainFromThePage(t *testing.T) {
 		t.Errorf("unknown job: %d", code)
 	}
 }
+
+func TestTheJobPageShowsLinks(t *testing.T) {
+	server, s := newServer(t)
+	h := server.Handler()
+	first := add(t, s, job.New{Kind: "resize"})
+	after := add(t, s, job.New{Kind: "publish", After: []int64{first.ID}})
+	_, body := get(t, h, fmt.Sprintf("/jobs/%d", after.ID))
+	if !strings.Contains(body, "Waits for") || !strings.Contains(body, fmt.Sprintf(`<a href="/jobs/%d">%d resize</a> (ready)`, first.ID, first.ID)) || !strings.Contains(body, "Cancel job") {
+		t.Errorf("%s", body)
+	}
+	if _, body := get(t, h, fmt.Sprintf("/jobs/%d", first.ID)); !strings.Contains(body, "Needed by") {
+		t.Error("no link back")
+	}
+}

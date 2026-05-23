@@ -35,7 +35,13 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.render(w, "job.html", map[string]any{"Title": fmt.Sprintf("Job %d", id), "Job": j, "Events": events, "Steps": steps})
+	waitsFor, neededBy, err := s.Store.Links(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.render(w, "job.html", map[string]any{"Title": fmt.Sprintf("Job %d", id), "Job": j, "Events": events, "Steps": steps,
+		"WaitsFor": waitsFor, "NeededBy": neededBy})
 }
 
 // change applies an action to a job and shows the job again.
