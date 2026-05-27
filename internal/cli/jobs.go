@@ -6,6 +6,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"kaamdar/internal/db"
@@ -41,6 +43,17 @@ func (a app) enqueue(ctx context.Context, args []string) error {
 	timeout := f.Duration("timeout", 0, "limit of one attempt")
 	key := f.String("key", "", "add the job only once for this key")
 	priority := f.Int("priority", 0, "-100 to 100, higher runs first")
+	var after []int64
+	f.Func("after", "comma separated jobs that must be done first", func(v string) error {
+		for part := range strings.SplitSeq(v, ",") {
+			n, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+			if err != nil || n < 1 {
+				return fmt.Errorf("%q is not a job number", part)
+			}
+			after = append(after, n)
+		}
+		return nil
+	})
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -48,7 +61,7 @@ func (a app) enqueue(ctx context.Context, args []string) error {
 		return errors.New("usage: kaamdar enqueue [flags] <kind> [json]")
 	}
 	n := job.New{Kind: f.Arg(0), Queue: *queue, MaxAttempts: *attempts, Payload: json.RawMessage(f.Arg(1)),
-		Timeout: *timeout, UniqueKey: *key, Priority: *priority}
+		Timeout: *timeout, UniqueKey: *key, Priority: *priority, After: after}
 	if *delay > 0 {
 		n.RunAt = time.Now().Add(*delay)
 	}
@@ -60,6 +73,10 @@ func (a app) enqueue(ctx context.Context, args []string) error {
 		}
 		if err != nil {
 			return err
+		}
+		if j.State == job.Waiting {
+			fmt.Fprintf(a.stdout, "added job %d, waiting for %d jobs\n", j.ID, j.Pending)
+			return nil
 		}
 		fmt.Fprintf(a.stdout, "added job %d\n", j.ID)
 		return nil

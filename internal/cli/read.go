@@ -71,6 +71,26 @@ func (a app) show(ctx context.Context, args []string) error {
 		if j.LastError != "" {
 			fmt.Fprintf(a.stdout, "error:    %s\n", j.LastError)
 		}
+		if j.Result != nil {
+			fmt.Fprintf(a.stdout, "result:   %s\n", j.Result)
+		}
+		waitsFor, neededBy, err := s.Links(ctx, j.ID)
+		if err != nil {
+			return err
+		}
+		for _, l := range []struct {
+			name  string
+			links []store.Link
+		}{{"waits for", waitsFor}, {"needed by", neededBy}} {
+			if len(l.links) == 0 {
+				continue
+			}
+			parts := make([]string, len(l.links))
+			for i, x := range l.links {
+				parts[i] = fmt.Sprintf("%d (%s)", x.ID, x.State)
+			}
+			fmt.Fprintf(a.stdout, "%-9s %s\n", l.name+":", strings.Join(parts, ", "))
+		}
 		events, err := s.Events(ctx, j.ID)
 		if err != nil {
 			return err
