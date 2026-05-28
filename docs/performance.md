@@ -15,6 +15,18 @@ other programs running):
 | claim and complete, 1,000 waiting | 12 ms | 80 a second for each worker slot |
 | claim and complete, 100,000 waiting | 18 ms | 55 a second for each worker slot |
 
+Workflows, measured later on the same laptop with durable writes off, so compare them with each
+other rather than with the table above:
+
+| What | Time |
+|---|---|
+| add a batch of 1,000 jobs with a joining job | 0.5 s, about 1,900 jobs a second |
+| finish one part of a join with thousands of parts | 4.5 ms |
+
+Each finished part counts its join down by one, so a part costs the same however big the join is.
+All parts of one join update the same row; with very many workers finishing parts of one join at the
+same moment, they take turns on it.
+
 Treat these as a starting point, not a promise. Almost all of the time is PostgreSQL writing to
 disk, so the disk and the distance to the database matter most.
 
