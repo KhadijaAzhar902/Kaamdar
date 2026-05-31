@@ -32,7 +32,8 @@ go run ./cmd/kaamdar schedule add --zone Asia/Karachi standup '0 9 * * 1-5' gree
 
 [Using the library](docs/library.md), with an [example shop](examples/shop). See also
 [how it works](docs/architecture.md), [steps](docs/steps.md), [leases](docs/leases.md),
-[queues](docs/queues.md) and [the HTTP API](docs/api.md).
+[queues](docs/queues.md), [workflows](docs/workflows.md), [bulk changes](docs/bulk.md) and
+[the HTTP API](docs/api.md).
 
 To run it for real: [deployment](docs/deploy.md), [looking after it](docs/operations.md) and what
 it does and does not protect: [security](docs/security.md).
