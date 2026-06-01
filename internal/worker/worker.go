@@ -99,6 +99,10 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	case err != nil && errors.Is(cause, errShutdown):
 		log.Warn("job interrupted by shutdown, back in the queue")
 		err = w.Store.Release(save, j)
+	case isSnooze(err):
+		until, _ := asSnooze(err)
+		log.Info("job sleeps", "until", until.until)
+		err = w.Store.Snooze(save, j, until.until)
 	case err != nil && j.Attempts < j.MaxAttempts && !isPermanent(err):
 		delay := w.delay(err, j.Attempts)
 		log.Warn("attempt failed, will retry", "error", err, "delay", delay)
