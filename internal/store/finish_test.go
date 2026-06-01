@@ -100,3 +100,20 @@ func TestCompleteSavesTheResult(t *testing.T) {
 		t.Errorf("result %s", got.Result)
 	}
 }
+
+func TestSnoozeDoesNotCountTheAttempt(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	enqueue(t, s, job.New{MaxAttempts: 1})
+	j, _ := claim(t, s)
+	if err := s.Snooze(ctx, j, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	got := get(t, s, j.ID)
+	if got.State != job.Ready || got.Attempts != 0 || time.Until(got.RunAt) < 50*time.Minute {
+		t.Errorf("%s, %d attempts, runs at %v", got.State, got.Attempts, got.RunAt)
+	}
+	if _, ok := claim(t, s); ok {
+		t.Error("a snoozing job was claimed")
+	}
+}
