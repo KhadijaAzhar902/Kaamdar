@@ -9,7 +9,8 @@ import (
 
 // snooze is returned by Sleep to tell the worker to put the job aside.
 type snooze struct {
-	until time.Time
+	until  time.Time
+	signal string // the signal it waits for, if any
 }
 
 func (s snooze) Error() string { return "sleeping until " + s.until.UTC().Format(time.RFC3339) }

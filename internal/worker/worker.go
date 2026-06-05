@@ -102,7 +102,7 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	case isSnooze(err):
 		until, _ := asSnooze(err)
 		log.Info("job sleeps", "until", until.until)
-		err = w.Store.Snooze(save, j, until.until)
+		err = w.Store.Snooze(save, j, until.until, until.signal)
 	case err != nil && j.Attempts < j.MaxAttempts && !isPermanent(err):
 		delay := w.delay(err, j.Attempts)
 		log.Warn("attempt failed, will retry", "error", err, "delay", delay)

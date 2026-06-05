@@ -106,7 +106,7 @@ func TestSnoozeDoesNotCountTheAttempt(t *testing.T) {
 	s := newStore(t)
 	enqueue(t, s, job.New{MaxAttempts: 1})
 	j, _ := claim(t, s)
-	if err := s.Snooze(ctx, j, time.Now().Add(time.Hour)); err != nil {
+	if err := s.Snooze(ctx, j, time.Now().Add(time.Hour), ""); err != nil {
 		t.Fatal(err)
 	}
 	got := get(t, s, j.ID)

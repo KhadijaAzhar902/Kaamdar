@@ -87,11 +87,14 @@ func (s *Store) Retry(ctx context.Context, j job.Job, reason string, delay time.
 }
 
 // Snooze puts a running job aside until a later time without counting the
-// attempt, for a handler that has to wait.
-func (s *Store) Snooze(ctx context.Context, j job.Job, until time.Time) error {
+// attempt, for a handler that has to wait. When it waits for a signal that has
+// arrived in the meantime, the job is due at once instead.
+func (s *Store) Snooze(ctx context.Context, j job.Job, until time.Time, signal string) error {
 	tag, err := s.db.Exec(ctx, `
-		UPDATE jobs SET state = 'ready', attempts = attempts - 1, lease_until = NULL, run_at = $3
-		WHERE `+held, j.ID, j.LeaseToken, until)
+		UPDATE jobs SET state = 'ready', attempts = attempts - 1, lease_until = NULL,
+			run_at = CASE WHEN $4 <> '' AND EXISTS (SELECT 1 FROM job_signals WHERE job_id = $1 AND name = $4)
+				THEN now() ELSE $3 END
+		WHERE `+held, j.ID, j.LeaseToken, until, signal)
 	if err != nil {
 		return err
 	}
