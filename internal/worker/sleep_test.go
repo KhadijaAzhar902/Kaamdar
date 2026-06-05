@@ -2,6 +2,8 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -44,4 +46,58 @@ func TestSleepRefusesNonsense(t *testing.T) {
 	added := add(t, s, job.New{Kind: "bad"})
 	runOne(t, w)
 	expect(t, s, added.ID, job.Failed)
+}
+
+type approval struct{ By string }
+
+func TestAJobWaitsForApproval(t *testing.T) {
+	ctx := context.Background()
+	w, s := newWorker(t)
+	var approvedBy string
+	w.Registry.Handle("publish", func(ctx context.Context, _ job.Job) error {
+		a, ok, err := WaitForSignal[approval](ctx, "approved", time.Hour)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return Permanent(errors.New("nobody approved"))
+		}
+		approvedBy = a.By
+		return nil
+	})
+	added := add(t, s, job.New{Kind: "publish", MaxAttempts: 1})
+	runOne(t, w)
+	expect(t, s, added.ID, job.Ready)
+	if runOne(t, w) {
+		t.Fatal("ran without the signal")
+	}
+	if _, err := s.Signal(ctx, added.ID, "approved", json.RawMessage(`{"By":"Ayesha"}`)); err != nil {
+		t.Fatal(err)
+	}
+	runOne(t, w)
+	expect(t, s, added.ID, job.Done)
+	if approvedBy != "Ayesha" {
+		t.Errorf("approved by %q", approvedBy)
+	}
+}
+
+func TestWaitingForASignalCanTimeOut(t *testing.T) {
+	w, s := newWorker(t)
+	timedOut := false
+	w.Registry.Handle("publish", func(ctx context.Context, _ job.Job) error {
+		_, ok, err := WaitForSignal[approval](ctx, "approved", 200*time.Millisecond)
+		if err != nil {
+			return err
+		}
+		timedOut = !ok
+		return nil
+	})
+	added := add(t, s, job.New{Kind: "publish"})
+	runOne(t, w)
+	time.Sleep(300 * time.Millisecond)
+	runOne(t, w)
+	expect(t, s, added.ID, job.Done)
+	if !timedOut {
+		t.Error("the wait did not time out")
+	}
 }

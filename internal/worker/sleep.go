@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -50,4 +51,39 @@ func asSnooze(err error) (snooze, bool) {
 func isSnooze(err error) bool {
 	_, ok := asSnooze(err)
 	return ok
+}
+
+// WaitForSignal waits up to timeout for the signal of this name, without
+// holding a worker, and returns its payload. It reports false when the time
+// ran out. Like Sleep, it may return an error that the handler must return as
+// it is; the job then runs again when the signal arrives or the time is up.
+func WaitForSignal[T any](ctx context.Context, name string, timeout time.Duration) (T, bool, error) {
+	var value T
+	r, ok := ctx.Value(runKey{}).(*run)
+	if !ok {
+		return value, false, errors.New("worker: WaitForSignal can only be used inside a handler")
+	}
+	if name == "" || timeout <= 0 || timeout > MaxSleep {
+		return value, false, Permanent(fmt.Errorf("worker: WaitForSignal needs a name and a timeout up to %v", MaxSleep))
+	}
+	deadline, err := Step(ctx, "signal:"+name, func(context.Context) (time.Time, error) {
+		return time.Now().Add(timeout), nil
+	})
+	if err != nil {
+		return value, false, err
+	}
+	payload, found, err := r.store.ReadSignal(ctx, r.job.ID, name)
+	if err != nil {
+		return value, false, err
+	}
+	if found {
+		if err := json.Unmarshal(payload, &value); err != nil {
+			return value, false, Permanent(fmt.Errorf("signal %s: %w", name, err))
+		}
+		return value, true, nil
+	}
+	if !time.Now().Before(deadline) {
+		return value, false, nil
+	}
+	return value, false, snooze{until: deadline, signal: name}
 }
