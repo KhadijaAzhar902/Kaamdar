@@ -247,3 +247,46 @@ func TestABatchFromTheLibrary(t *testing.T) {
 		t.Errorf("%v %+v %v", ids, then, err)
 	}
 }
+
+func TestSleepAndSignalsFromTheLibrary(t *testing.T) {
+	ctx := context.Background()
+	client := newClient(t)
+	var registry kaamdar.Registry
+	registry.Handle("order", func(ctx context.Context, _ kaamdar.Job) error {
+		if err := kaamdar.Sleep(ctx, "cooling-off", time.Millisecond); err != nil {
+			return err
+		}
+		ok, _, err := kaamdar.WaitForSignal[bool](ctx, "paid", time.Hour)
+		if err != nil {
+			return err
+		}
+		return kaamdar.SetResult(ctx, ok)
+	})
+	added, err := client.Enqueue(ctx, kaamdar.NewJob{Kind: "order"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := client.NewWorker(&registry)
+	run := func() {
+		for {
+			ran, err := w.RunOne(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ran {
+				return
+			}
+		}
+	}
+	run()
+	time.Sleep(10 * time.Millisecond)
+	run()
+	if fresh, err := client.Signal(ctx, added.ID, "paid", true); !fresh || err != nil {
+		t.Fatal(fresh, err)
+	}
+	run()
+	got, _ := client.Get(ctx, added.ID)
+	if signals, _ := client.Signals(ctx, added.ID); got.State != kaamdar.Done || string(got.Result) != "true" || len(signals) != 1 {
+		t.Errorf("%s %s %d", got.State, got.Result, len(signals))
+	}
+}
