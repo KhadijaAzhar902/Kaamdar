@@ -65,6 +65,8 @@ func (s *Server) apiRoutes() []route {
 		{"POST /api/batches", s.apiBatch},
 		{"GET /api/jobs/{id}", s.apiGet},
 		{"GET /api/jobs/{id}/events", s.apiEvents},
+		{"GET /api/jobs/{id}/signals", s.apiSignals},
+		{"POST /api/jobs/{id}/signals/{name}", s.apiSignal},
 		{"POST /api/jobs/{id}/cancel", s.apiChange((*store.Store).Cancel)},
 		{"POST /api/jobs/{id}/retry", s.apiChange((*store.Store).RunAgain)},
 		{"POST /api/jobs/bulk/retry-failed", s.apiBulk((*store.Store).RetryFailed)},
