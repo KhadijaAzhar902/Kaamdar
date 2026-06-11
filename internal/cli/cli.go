@@ -26,6 +26,7 @@ commands:
   schedule  add, list, run or remove repeating jobs
   serve     open the web dashboard
   show      show one job
+  signal    send a signal to a job that waits for one
   stats     count the jobs of each queue
   worker    run jobs until stopped
   workers   list the workers that are running
@@ -81,6 +82,8 @@ func (a app) run(ctx context.Context, args []string) int {
 		command = a.serve
 	case "show":
 		command = a.show
+	case "signal":
+		command = a.signal
 	case "stats":
 		command = a.stats
 	case "worker":

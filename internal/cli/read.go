@@ -91,6 +91,13 @@ func (a app) show(ctx context.Context, args []string) error {
 			}
 			fmt.Fprintf(a.stdout, "%-9s %s\n", l.name+":", strings.Join(parts, ", "))
 		}
+		signals, err := s.Signals(ctx, j.ID)
+		if err != nil {
+			return err
+		}
+		for _, x := range signals {
+			fmt.Fprintf(a.stdout, "signal:   %s %s\n", x.Name, x.Payload)
+		}
 		events, err := s.Events(ctx, j.ID)
 		if err != nil {
 			return err
