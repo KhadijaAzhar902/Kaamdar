@@ -15,6 +15,13 @@
 {{with .LastError}}<h2>Last error</h2><pre>{{.}}</pre>{{end}}
 {{with .Result}}<h2>Result</h2><pre>{{printf "%s" .}}</pre>{{end}}
 {{end}}
+<h2>Signals</h2>
+{{with .Signals}}<div class="scroll"><table>{{range .}}<tr><th>{{.Name}}</th><td><code>{{printf "%s" .Payload}}</code></td><td>{{when .At}}</td></tr>{{end}}</table></div>{{end}}
+{{if and (ne .Job.State "done") (ne .Job.State "cancelled")}}<form method="post" action="/jobs/{{.Job.ID}}/signals">
+  <label>Name <input name="name" required></label>
+  <label>Payload <input name="payload" value="{}"></label>
+  <button>Send signal</button>
+</form>{{end}}
 {{with .WaitsFor}}<h2>Waits for</h2>
 <p>{{range .}}<a href="/jobs/{{.ID}}">{{.ID}} {{.Kind}}</a> ({{.State}}) {{end}}</p>{{end}}
 {{with .NeededBy}}<h2>Needed by</h2>

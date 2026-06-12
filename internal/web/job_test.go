@@ -84,3 +84,19 @@ func TestTheJobPageShowsLinks(t *testing.T) {
 		t.Error("no link back")
 	}
 }
+
+func TestApproveFromTheJobPage(t *testing.T) {
+	server, s := newServer(t)
+	h := server.Handler()
+	id := add(t, s, job.New{Kind: "publish"}).ID
+	w := submit(h, fmt.Sprintf("/jobs/%d/signals", id), "name=approved&payload=%7B%22by%22%3A%22Sana%22%7D")
+	if w.Code != 303 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if _, body := get(t, h, fmt.Sprintf("/jobs/%d", id)); !strings.Contains(body, "<th>approved</th>") {
+		t.Errorf("%s", body)
+	}
+	if w := submit(h, fmt.Sprintf("/jobs/%d/signals", id), "name=Bad+Name"); w.Code != 400 {
+		t.Errorf("bad name: %d", w.Code)
+	}
+}

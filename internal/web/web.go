@@ -47,6 +47,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /jobs/{id}", s.job)
 	mux.HandleFunc("POST /jobs/{id}/cancel", s.change((*store.Store).Cancel))
 	mux.HandleFunc("POST /jobs/{id}/retry", s.change((*store.Store).RunAgain))
+	mux.HandleFunc("POST /jobs/{id}/signals", s.signal)
 	// Refuses forms that other websites send with the visitor's login
 	open := http.NewServeMux()
 	open.HandleFunc("GET /healthz", s.health)
