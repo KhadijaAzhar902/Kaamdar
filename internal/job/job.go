@@ -45,4 +45,5 @@ type Job struct {
 	LeaseUntil  *time.Time      // only while running
 	Pending     int             // jobs it still waits for
 	Result      json.RawMessage // what the handler saved with SetResult, if anything
+	Group       string          // for limits per group; empty means none
 }

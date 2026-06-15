@@ -13,12 +13,13 @@ import (
 
 // QueueStats counts the jobs of one queue.
 type QueueStats struct {
-	Queue      string
-	Counts     map[job.State]int
-	Oldest     time.Duration // how long the oldest job that is due has been waiting
-	Paused     bool
-	MaxRunning int           // 0 means no limit
-	Interval   time.Duration // shortest time between two starts, 0 means none
+	Queue       string
+	Counts      map[job.State]int
+	Oldest      time.Duration // how long the oldest job that is due has been waiting
+	Paused      bool
+	MaxRunning  int           // 0 means no limit
+	MaxPerGroup int           // for each group; 0 means no limit
+	Interval    time.Duration // shortest time between two starts, 0 means none
 }
 
 // Stats returns the numbers of every queue, by name.
@@ -52,7 +53,7 @@ func (s *Store) Stats(ctx context.Context) ([]QueueStats, error) {
 		return nil, err
 	}
 	// Queues with settings are listed even when they have no jobs
-	rows, err = s.db.Query(ctx, `SELECT name, paused, coalesce(max_running, 0), interval_ms FROM queues`)
+	rows, err = s.db.Query(ctx, `SELECT name, paused, coalesce(max_running, 0), interval_ms, coalesce(max_per_group, 0) FROM queues`)
 	if err != nil {
 		return nil, err
 	}
@@ -60,14 +61,15 @@ func (s *Store) Stats(ctx context.Context) ([]QueueStats, error) {
 		paused     bool
 		maxRunning int
 		interval   int64
+		perGroup   int
 	)
-	_, err = pgx.ForEachRow(rows, []any{&queue, &paused, &maxRunning, &interval}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&queue, &paused, &maxRunning, &interval, &perGroup}, func() error {
 		i := slices.IndexFunc(out, func(q QueueStats) bool { return q.Queue == queue })
 		if i < 0 {
 			out = append(out, QueueStats{Queue: queue, Counts: map[job.State]int{}})
 			i = len(out) - 1
 		}
-		out[i].Paused, out[i].MaxRunning = paused, maxRunning
+		out[i].Paused, out[i].MaxRunning, out[i].MaxPerGroup = paused, maxRunning, perGroup
 		out[i].Interval = time.Duration(interval) * time.Millisecond
 		return nil
 	})

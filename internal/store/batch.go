@@ -51,14 +51,14 @@ func (s *Store) EnqueueBatch(ctx context.Context, b Batch) ([]int64, *job.Job, e
 		}
 		batch.Queue(`
 			WITH added AS (
-				INSERT INTO jobs (queue, kind, payload, max_attempts, run_at, timeout_ms, unique_key, priority)
-				VALUES ($1, $2, $3, $4, coalesce($5, now()), $6, nullif($7, ''), $8)
+				INSERT INTO jobs (queue, kind, payload, max_attempts, run_at, timeout_ms, unique_key, priority, group_key)
+				VALUES ($1, $2, $3, $4, coalesce($5, now()), $6, nullif($7, ''), $8, nullif($9, ''))
 				ON CONFLICT (queue, unique_key) DO NOTHING
 				RETURNING id)
 			SELECT id FROM added
 			UNION ALL
 			SELECT id FROM jobs WHERE queue = $1 AND unique_key = nullif($7, '') AND NOT EXISTS (SELECT 1 FROM added)`,
-			n.Queue, n.Kind, n.Payload, n.MaxAttempts, runAt, n.Timeout.Milliseconds(), n.UniqueKey, n.Priority)
+			n.Queue, n.Kind, n.Payload, n.MaxAttempts, runAt, n.Timeout.Milliseconds(), n.UniqueKey, n.Priority, n.Group)
 	}
 	results := tx.SendBatch(ctx, &batch)
 	ids := make([]int64, len(b.Jobs))

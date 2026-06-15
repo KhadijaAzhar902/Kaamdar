@@ -39,7 +39,8 @@ func (s *Store) Claim(ctx context.Context, o ClaimOptions) (job.Job, bool, error
 	// Workers that claim from a limited queue take turns, so that two of them
 	// cannot both take the last free place. Queues without settings cost nothing.
 	if _, err := tx.Exec(ctx, `
-		SELECT 1 FROM queues WHERE name = ANY($1) AND (max_running IS NOT NULL OR interval_ms > 0)
+		SELECT 1 FROM queues WHERE name = ANY($1)
+		  AND (max_running IS NOT NULL OR interval_ms > 0 OR max_per_group IS NOT NULL)
 		ORDER BY name FOR UPDATE`, o.Queues); err != nil {
 		return job.Job{}, false, err
 	}
@@ -79,7 +80,9 @@ const claimSQL = `
 		  AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
 		  AND NOT EXISTS (SELECT 1 FROM queues q WHERE q.name = $1 AND (q.paused
 				OR (q.interval_ms > 0 AND q.next_start > clock_timestamp())
-				OR q.max_running <= (SELECT count(*) FROM jobs r WHERE r.queue = q.name AND r.state = 'running')))
+				OR q.max_running <= (SELECT count(*) FROM jobs r WHERE r.queue = q.name AND r.state = 'running')
+				OR (jobs.group_key IS NOT NULL AND q.max_per_group <= (SELECT count(*) FROM jobs g
+					WHERE g.queue = q.name AND g.group_key = jobs.group_key AND g.state = 'running'))))
 		ORDER BY priority DESC, run_at, id
 		FOR UPDATE SKIP LOCKED
 		LIMIT 1)

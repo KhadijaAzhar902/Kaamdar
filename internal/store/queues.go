@@ -51,3 +51,16 @@ func (s *Store) Pace(ctx context.Context, queue string, interval time.Duration) 
 	}
 	return s.setQueue(ctx, queue, "interval_ms", interval.Milliseconds())
 }
+
+// LimitPerGroup sets how many jobs of one group may run at once in a queue,
+// over all workers. 0 removes the limit.
+func (s *Store) LimitPerGroup(ctx context.Context, queue string, maxRunning int) error {
+	if maxRunning < 0 {
+		return fmt.Errorf("%w: the limit cannot be negative", job.ErrInvalid)
+	}
+	var value any
+	if maxRunning > 0 {
+		value = maxRunning
+	}
+	return s.setQueue(ctx, queue, "max_per_group", value)
+}

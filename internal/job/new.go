@@ -34,6 +34,7 @@ type New struct {
 	Timeout     time.Duration // limit of one attempt, 0 means none
 	UniqueKey   string        // if a job of the queue has this key, no second one is added
 	After       []int64       // jobs that must be done before this one starts
+	Group       string        // such as a customer, for limits per group; empty means none
 }
 
 // ErrInvalid is wrapped by every error about the content of a new job.
@@ -53,6 +54,8 @@ func (n *New) Normalize() error {
 	switch {
 	case n.Priority < -100 || n.Priority > 100:
 		return fmt.Errorf("%w: priority must be between -100 and 100", ErrInvalid)
+	case len(n.Group) > 200:
+		return fmt.Errorf("%w: group is longer than 200 bytes", ErrInvalid)
 	case len(n.UniqueKey) > 200:
 		return fmt.Errorf("%w: unique key is longer than 200 bytes", ErrInvalid)
 	case n.Timeout < 0 || n.Timeout > 24*time.Hour:
