@@ -80,9 +80,12 @@ const claimSQL = `
 		  AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
 		  AND NOT EXISTS (SELECT 1 FROM queues q WHERE q.name = $1 AND (q.paused
 				OR (q.interval_ms > 0 AND q.next_start > clock_timestamp())
-				OR q.max_running <= (SELECT count(*) FROM jobs r WHERE r.queue = q.name AND r.state = 'running')
-				OR (jobs.group_key IS NOT NULL AND q.max_per_group <= (SELECT count(*) FROM jobs g
-					WHERE g.queue = q.name AND g.group_key = jobs.group_key AND g.state = 'running'))))
+				OR q.max_running <= (SELECT count(*) FROM jobs r WHERE r.queue = q.name AND r.state = 'running')))
+		  -- The groups at their limit are found once and kept in a hash table
+		  AND (jobs.group_key IS NULL OR jobs.group_key NOT IN (
+				SELECT r.group_key FROM jobs r JOIN queues q ON q.name = r.queue
+				WHERE r.queue = $1 AND r.state = 'running' AND r.group_key IS NOT NULL AND q.max_per_group IS NOT NULL
+				GROUP BY r.group_key, q.max_per_group HAVING count(*) >= q.max_per_group))
 		ORDER BY priority DESC, run_at, id
 		FOR UPDATE SKIP LOCKED
 		LIMIT 1)

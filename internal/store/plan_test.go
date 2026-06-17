@@ -38,7 +38,33 @@ func TestClaimUsesTheIndexOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := plan.String()
-	if !strings.Contains(got, "jobs_ready") || strings.Contains(got, "Sort") {
+	// Sorting the waiting jobs by priority would mean reading all of them
+	if !strings.Contains(got, "jobs_ready") || strings.Contains(got, "priority DESC, jobs_1.run_at") || strings.Contains(got, "Sort Key: jobs_1.priority") {
 		t.Errorf("the claim does not follow the index:\n%s", got)
+	}
+}
+
+// The groups at their limit must be looked up once, not once for every job.
+func TestClaimLooksUpFullGroupsOnce(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	if err := s.LimitPerGroup(ctx, "default", 1); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.db.Query(ctx, "EXPLAIN "+claimSQL, "default", []string{"greet"}, "w", time.Minute.Seconds())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan strings.Builder
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(line + "\n")
+	}
+	if got := plan.String(); !strings.Contains(got, "hashed SubPlan") {
+		t.Errorf("the full groups are not hashed:\n%s", got)
 	}
 }
