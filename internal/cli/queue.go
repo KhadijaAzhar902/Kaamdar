@@ -14,6 +14,7 @@ const queueUsage = `usage:
   kaamdar queue pause <name>
   kaamdar queue resume <name>
   kaamdar queue limit <name> <jobs at once, 0 for no limit>
+  kaamdar queue limit-per-group <name> <jobs of one group at once, 0 for no limit>
   kaamdar queue pace <name> <time between starts, such as 200ms, 0 for none>`
 
 func (a app) queue(ctx context.Context, args []string) error {
@@ -33,6 +34,12 @@ func (a app) queue(ctx context.Context, args []string) error {
 			return errors.New(queueUsage)
 		}
 		apply = func(s *store.Store) error { return s.Limit(ctx, name, n) }
+	case action == "limit-per-group" && len(args) == 3:
+		n, err := strconv.Atoi(args[2])
+		if err != nil {
+			return errors.New(queueUsage)
+		}
+		apply = func(s *store.Store) error { return s.LimitPerGroup(ctx, name, n) }
 	case action == "pace" && len(args) == 3:
 		every, err := time.ParseDuration(args[2])
 		if err != nil {

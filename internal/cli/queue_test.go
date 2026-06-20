@@ -1,6 +1,9 @@
 package cli
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestQueueCommands(t *testing.T) {
 	kaamdar := ready(t)
@@ -13,5 +16,16 @@ func TestQueueCommands(t *testing.T) {
 		if code, _, _ := kaamdar(append([]string{"queue"}, args...)...); code != 1 {
 			t.Errorf("%v was accepted", args)
 		}
+	}
+}
+
+func TestLimitPerGroup(t *testing.T) {
+	kaamdar := ready(t)
+	if code, out, errs := kaamdar("queue", "limit-per-group", "mail", "2"); code != 0 || !strings.Contains(out, "done") {
+		t.Fatalf("%d %q %q", code, out, errs)
+	}
+	kaamdar("enqueue", "--queue", "mail", "--group", "customer-7", "receipt")
+	if _, out, _ := kaamdar("stats"); !strings.Contains(out, "2 per group") {
+		t.Errorf("%q", out)
 	}
 }
