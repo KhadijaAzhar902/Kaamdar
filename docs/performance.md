@@ -27,6 +27,10 @@ Each finished part counts its join down by one, so a part costs the same however
 All parts of one join update the same row; with very many workers finishing parts of one join at the
 same moment, they take turns on it.
 
+With a limit per group, a claim passes over the waiting jobs of groups that are at their limit.
+With 20,000 such jobs in front, one claim took 28 ms; the time grows with that number. Give a
+customer with a huge backlog its own queue if that matters.
+
 Treat these as a starting point, not a promise. Almost all of the time is PostgreSQL writing to
 disk, so the disk and the distance to the database matter most.
 
