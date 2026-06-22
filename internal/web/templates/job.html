@@ -6,6 +6,8 @@
 <tr><th>State</th><td>{{.State}}</td></tr>
 <tr><th>Kind</th><td>{{.Kind}}</td></tr>
 <tr><th>Queue</th><td>{{.Queue}}</td></tr>
+{{with .Group}}<tr><th>Group</th><td>{{.}}</td></tr>{{end}}
+<tr><th>Priority</th><td>{{.Priority}}</td></tr>
 <tr><th>Attempts</th><td>{{.Attempts}} of {{.MaxAttempts}}</td></tr>
 <tr><th>Next run</th><td>{{when .RunAt}}</td></tr>
 {{if .Pending}}<tr><th>Waiting for</th><td>{{.Pending}} more jobs</td></tr>{{end}}

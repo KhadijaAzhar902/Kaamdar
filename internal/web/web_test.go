@@ -58,3 +58,13 @@ func TestOverview(t *testing.T) {
 		t.Errorf("style: %d", code)
 	}
 }
+
+func TestOverviewShowsQueueSettings(t *testing.T) {
+	server, s := newServer(t)
+	if err := s.LimitPerGroup(context.Background(), "mail", 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := get(t, server.Handler(), "/"); !strings.Contains(body, "3 per group") {
+		t.Errorf("%s", body)
+	}
+}

@@ -1,14 +1,15 @@
 {{template "header" .}}
 <div class="scroll"><table>
-<thead><tr><th>Queue</th>{{range .States}}<th>{{.}}</th>{{end}}<th>Oldest waiting</th><th></th></tr></thead>
+<thead><tr><th>Queue</th>{{range .States}}<th>{{.}}</th>{{end}}<th>Oldest waiting</th><th>Settings</th><th></th></tr></thead>
 <tbody>
 {{range .Queues}}<tr>
   <td>{{.Queue}}</td>
   {{$q := .}}{{range $.States}}<td>{{index $q.Counts .}}</td>{{end}}
   <td>{{duration .Oldest}}</td>
+  <td>{{if .Paused}}paused {{end}}{{if .MaxRunning}}limit {{.MaxRunning}} {{end}}{{if .MaxPerGroup}}{{.MaxPerGroup}} per group {{end}}{{if .Interval}}pace {{.Interval}}{{end}}</td>
   <td><form method="post" action="/queues/{{.Queue}}/{{if .Paused}}resume{{else}}pause{{end}}"><button>{{if .Paused}}Resume{{else}}Pause{{end}}</button></form></td>
 </tr>
-{{else}}<tr><td colspan="8">No jobs yet.</td></tr>
+{{else}}<tr><td colspan="10">No jobs yet.</td></tr>
 {{end}}
 </tbody>
 </table></div>
