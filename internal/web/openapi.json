@@ -487,6 +487,10 @@
                   "interval_ms": {
                     "type": "integer",
                     "minimum": 0
+                  },
+                  "max_per_group": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 }
               }
@@ -942,6 +946,11 @@
               "format": "int64"
             },
             "description": "jobs that must be done first"
+          },
+          "group": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "such as a customer, for limits per group"
           }
         }
       },
@@ -992,6 +1001,9 @@
           },
           "result": {
             "description": "what the handler saved"
+          },
+          "group": {
+            "type": "string"
           }
         }
       },
@@ -1038,6 +1050,9 @@
             "type": "integer"
           },
           "interval_ms": {
+            "type": "integer"
+          },
+          "max_per_group": {
             "type": "integer"
           }
         }

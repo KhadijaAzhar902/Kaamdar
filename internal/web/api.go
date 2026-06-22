@@ -32,12 +32,13 @@ type apiJob struct {
 	FinishedAt  *time.Time      `json:"finished_at,omitempty"`
 	Pending     int             `json:"pending,omitempty"`
 	Result      json.RawMessage `json:"result,omitempty"`
+	Group       string          `json:"group,omitempty"`
 }
 
 func toAPI(j job.Job) apiJob {
 	return apiJob{ID: j.ID, Kind: j.Kind, Queue: j.Queue, State: j.State, Attempts: j.Attempts,
 		MaxAttempts: j.MaxAttempts, Priority: j.Priority, Payload: j.Payload, Error: j.LastError,
-		RunAt: j.RunAt, CreatedAt: j.CreatedAt, FinishedAt: j.FinishedAt, Pending: j.Pending, Result: j.Result}
+		RunAt: j.RunAt, CreatedAt: j.CreatedAt, FinishedAt: j.FinishedAt, Pending: j.Pending, Result: j.Result, Group: j.Group}
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -149,10 +150,11 @@ type apiNew struct {
 	TimeoutSeconds int             `json:"timeout_seconds"`
 	UniqueKey      string          `json:"unique_key"`
 	After          []int64         `json:"after"`
+	Group          string          `json:"group"`
 }
 
 func (in apiNew) toNew() job.New {
-	n := job.New{Kind: in.Kind, Queue: in.Queue, Payload: in.Payload, Priority: in.Priority, After: in.After,
+	n := job.New{Kind: in.Kind, Queue: in.Queue, Payload: in.Payload, Priority: in.Priority, After: in.After, Group: in.Group,
 		MaxAttempts: in.MaxAttempts, Timeout: time.Duration(in.TimeoutSeconds) * time.Second, UniqueKey: in.UniqueKey}
 	if in.DelaySeconds > 0 {
 		n.RunAt = time.Now().Add(time.Duration(in.DelaySeconds) * time.Second)

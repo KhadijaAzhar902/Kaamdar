@@ -17,6 +17,7 @@ type apiQueueStats struct {
 	Paused        bool              `json:"paused"`
 	MaxRunning    int               `json:"max_running"`
 	IntervalMS    int64             `json:"interval_ms"`
+	MaxPerGroup   int               `json:"max_per_group"`
 }
 
 func (s *Server) apiQueues(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +35,7 @@ func (s *Server) apiQueues(w http.ResponseWriter, r *http.Request) {
 			counts[state] = q.Counts[state]
 		}
 		out.Queues = append(out.Queues, apiQueueStats{Queue: q.Queue, Counts: counts, OldestSeconds: q.Oldest.Seconds(),
-			Paused: q.Paused, MaxRunning: q.MaxRunning, IntervalMS: q.Interval.Milliseconds()})
+			Paused: q.Paused, MaxRunning: q.MaxRunning, IntervalMS: q.Interval.Milliseconds(), MaxPerGroup: q.MaxPerGroup})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -50,8 +51,9 @@ func (s *Server) apiQueue(apply func(*store.Store, context.Context, string) erro
 // it is; 0 removes the limit.
 func (s *Server) apiLimits(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		MaxRunning *int   `json:"max_running"`
-		IntervalMS *int64 `json:"interval_ms"`
+		MaxRunning  *int   `json:"max_running"`
+		IntervalMS  *int64 `json:"interval_ms"`
+		MaxPerGroup *int   `json:"max_per_group"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -60,6 +62,9 @@ func (s *Server) apiLimits(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if in.MaxRunning != nil {
 		err = s.Store.Limit(r.Context(), name, *in.MaxRunning)
+	}
+	if err == nil && in.MaxPerGroup != nil {
+		err = s.Store.LimitPerGroup(r.Context(), name, *in.MaxPerGroup)
 	}
 	if err == nil && in.IntervalMS != nil {
 		err = s.Store.Pace(r.Context(), name, time.Duration(*in.IntervalMS)*time.Millisecond)
