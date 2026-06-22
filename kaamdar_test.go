@@ -290,3 +290,25 @@ func TestSleepAndSignalsFromTheLibrary(t *testing.T) {
 		t.Errorf("%s %s %d", got.State, got.Result, len(signals))
 	}
 }
+
+func TestControlQueuesFromTheLibrary(t *testing.T) {
+	ctx := context.Background()
+	client := newClient(t)
+	for _, step := range []func() error{
+		func() error { return client.Pause(ctx, "mail") },
+		func() error { return client.Limit(ctx, "mail", 4) },
+		func() error { return client.LimitPerGroup(ctx, "mail", 1) },
+		func() error { return client.Pace(ctx, "mail", time.Second) },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queues, err := client.Queues(ctx)
+	if err != nil || len(queues) != 1 || !queues[0].Paused || queues[0].MaxPerGroup != 1 || queues[0].Interval != time.Second {
+		t.Errorf("%+v %v", queues, err)
+	}
+	if err := client.Resume(ctx, "mail"); err != nil {
+		t.Error(err)
+	}
+}
