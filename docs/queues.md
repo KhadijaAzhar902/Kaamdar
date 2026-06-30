@@ -13,3 +13,20 @@ Jobs of one queue start in order of priority (`--priority`, -100 to 100), then a
 
 Limits make the workers take turns at that queue. Leave a queue without limits when it needs the
 highest throughput.
+
+## Limits per group
+
+Give jobs a group, usually the customer they belong to, and limit how many jobs of one group run at
+once:
+
+```
+kaamdar queue limit-per-group reports 2
+kaamdar enqueue --queue reports --group customer-7 report '{"month":"may"}'
+```
+
+In Go, set `Group` on `kaamdar.NewJob` and call `client.LimitPerGroup`. In the API, send `"group"`
+with the job and `"max_per_group"` to `PUT /api/queues/{name}/limits`.
+
+A customer who adds ten thousand jobs then gets two workers, and everyone else keeps the rest. Jobs
+without a group are not limited. The limit holds across all workers.
+
