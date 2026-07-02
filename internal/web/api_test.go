@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"kaamdar/internal/job"
+	"kaamdar/internal/store"
 )
 
 // call sends an API request with the given token.
@@ -31,7 +33,7 @@ func TestAPIReadsAJob(t *testing.T) {
 	server, s := newServer(t)
 	id := add(t, s, job.New{Kind: "greet"}).ID
 	path := fmt.Sprintf("/api/jobs/%d", id)
-	if code, _ := call(server.Handler(), "GET", path, "anything", ""); code != 404 {
+	if code, _ := call(server.Handler(), "GET", path, "anything", ""); code != 401 {
 		t.Errorf("without a configured token: %d", code)
 	}
 	server.Token = "api-secret"
@@ -165,5 +167,35 @@ func TestAPIChangesManyJobs(t *testing.T) {
 	}
 	if code, body := call(h, "POST", "/api/jobs/bulk/retry-failed", "t", `{"all":true}`); code != 200 || body != "{\"changed\":0}\n" {
 		t.Errorf("%d %q", code, body)
+	}
+}
+
+func TestTokenRolesDecideWhatIsAllowed(t *testing.T) {
+	ctx := context.Background()
+	server, s := newServer(t)
+	h := server.Handler()
+	secrets := map[store.Role]string{}
+	for _, role := range []store.Role{store.RoleRead, store.RoleWrite, store.RoleAdmin} {
+		secret, err := s.CreateToken(ctx, string(role)+"-token", role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		secrets[role] = secret
+	}
+	for _, c := range []struct {
+		role         store.Role
+		method, path string
+		body         string
+		code         int
+	}{
+		{store.RoleRead, "GET", "/api/jobs", "", 200},
+		{store.RoleRead, "POST", "/api/jobs", `{"kind":"greet"}`, 403},
+		{store.RoleWrite, "POST", "/api/jobs", `{"kind":"greet"}`, 201},
+		{store.RoleWrite, "POST", "/api/queues/mail/pause", "", 403},
+		{store.RoleAdmin, "POST", "/api/queues/mail/pause", "", 204},
+	} {
+		if code, body := call(h, c.method, c.path, secrets[c.role], c.body); code != c.code {
+			t.Errorf("%s %s %s: %d %s", c.role, c.method, c.path, code, body)
+		}
 	}
 }

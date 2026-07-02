@@ -51,9 +51,10 @@ func apiError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
-// route is one endpoint of the API.
+// route is one endpoint of the API and the role it needs.
 type route struct {
 	pattern string
+	role    store.Role
 	handler http.HandlerFunc
 }
 
@@ -61,26 +62,26 @@ type route struct {
 // keeps the two in step.
 func (s *Server) apiRoutes() []route {
 	return []route{
-		{"POST /api/jobs", s.apiAdd},
-		{"GET /api/jobs", s.apiList},
-		{"POST /api/batches", s.apiBatch},
-		{"GET /api/jobs/{id}", s.apiGet},
-		{"GET /api/jobs/{id}/events", s.apiEvents},
-		{"GET /api/jobs/{id}/signals", s.apiSignals},
-		{"POST /api/jobs/{id}/signals/{name}", s.apiSignal},
-		{"POST /api/jobs/{id}/cancel", s.apiChange((*store.Store).Cancel)},
-		{"POST /api/jobs/{id}/retry", s.apiChange((*store.Store).RunAgain)},
-		{"POST /api/jobs/bulk/retry-failed", s.apiBulk((*store.Store).RetryFailed)},
-		{"POST /api/jobs/bulk/cancel", s.apiBulk((*store.Store).CancelMatching)},
-		{"GET /api/queues", s.apiQueues},
-		{"GET /api/workers", s.apiWorkers},
-		{"POST /api/queues/{name}/pause", s.apiQueue((*store.Store).Pause)},
-		{"POST /api/queues/{name}/resume", s.apiQueue((*store.Store).Resume)},
-		{"PUT /api/queues/{name}/limits", s.apiLimits},
-		{"GET /api/schedules", s.apiSchedules},
-		{"PUT /api/schedules/{name}", s.apiPutSchedule},
-		{"DELETE /api/schedules/{name}", s.apiDeleteSchedule},
-		{"POST /api/schedules/{name}/run", s.apiRunSchedule},
+		{"POST /api/jobs", store.RoleWrite, s.apiAdd},
+		{"GET /api/jobs", store.RoleRead, s.apiList},
+		{"POST /api/batches", store.RoleWrite, s.apiBatch},
+		{"GET /api/jobs/{id}", store.RoleRead, s.apiGet},
+		{"GET /api/jobs/{id}/events", store.RoleRead, s.apiEvents},
+		{"GET /api/jobs/{id}/signals", store.RoleRead, s.apiSignals},
+		{"POST /api/jobs/{id}/signals/{name}", store.RoleWrite, s.apiSignal},
+		{"POST /api/jobs/{id}/cancel", store.RoleWrite, s.apiChange((*store.Store).Cancel)},
+		{"POST /api/jobs/{id}/retry", store.RoleWrite, s.apiChange((*store.Store).RunAgain)},
+		{"POST /api/jobs/bulk/retry-failed", store.RoleWrite, s.apiBulk((*store.Store).RetryFailed)},
+		{"POST /api/jobs/bulk/cancel", store.RoleWrite, s.apiBulk((*store.Store).CancelMatching)},
+		{"GET /api/queues", store.RoleRead, s.apiQueues},
+		{"GET /api/workers", store.RoleRead, s.apiWorkers},
+		{"POST /api/queues/{name}/pause", store.RoleAdmin, s.apiQueue((*store.Store).Pause)},
+		{"POST /api/queues/{name}/resume", store.RoleAdmin, s.apiQueue((*store.Store).Resume)},
+		{"PUT /api/queues/{name}/limits", store.RoleAdmin, s.apiLimits},
+		{"GET /api/schedules", store.RoleRead, s.apiSchedules},
+		{"PUT /api/schedules/{name}", store.RoleAdmin, s.apiPutSchedule},
+		{"DELETE /api/schedules/{name}", store.RoleAdmin, s.apiDeleteSchedule},
+		{"POST /api/schedules/{name}/run", store.RoleAdmin, s.apiRunSchedule},
 	}
 }
 
@@ -91,7 +92,7 @@ func (s *Server) api() *http.ServeMux {
 		apiError(w, http.StatusNotFound, "no such endpoint")
 	})
 	for _, r := range s.apiRoutes() {
-		mux.HandleFunc(r.pattern, r.handler)
+		mux.HandleFunc(r.pattern, require(r.role, r.handler))
 	}
 	return mux
 }
@@ -122,21 +123,52 @@ func (s *Server) apiGet(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// token lets a request through when it carries the API token. Without a token
-// in the settings, the API is off.
+// caller is who sent an API request, and what they may do.
+type caller struct {
+	name string
+	role store.Role
+}
+
+type callerKey struct{}
+
+// token lets a request through when it carries a valid token: KAAMDAR_TOKEN,
+// which may do everything, or a token made with kaamdar token create.
 func (s *Server) token(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.Token == "" {
-			apiError(w, http.StatusNotFound, "the API is off: set KAAMDAR_TOKEN")
-			return
-		}
 		given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || !same(given, s.Token) {
+		if !ok || given == "" {
 			apiError(w, http.StatusUnauthorized, "a valid token is needed")
 			return
 		}
-		next(w, r)
+		var who caller
+		if s.Token != "" && same(given, s.Token) {
+			who = caller{name: "KAAMDAR_TOKEN", role: store.RoleAdmin}
+		} else {
+			t, err := s.Store.Authenticate(r.Context(), given)
+			if errors.Is(err, store.ErrNotFound) {
+				apiError(w, http.StatusUnauthorized, "a valid token is needed")
+				return
+			}
+			if err != nil {
+				s.apiFail(w, err)
+				return
+			}
+			who = caller{name: "token " + t.Name, role: t.Role}
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, who)))
 	})
+}
+
+// require refuses a request whose token has a role below need.
+func require(need store.Role, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		who, _ := r.Context().Value(callerKey{}).(caller)
+		if !who.role.Allows(need) {
+			apiError(w, http.StatusForbidden, "this needs a token with the role "+string(need))
+			return
+		}
+		next(w, r)
+	}
 }
 
 // apiNew is the body of a request that adds a job.
