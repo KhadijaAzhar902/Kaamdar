@@ -28,6 +28,7 @@ commands:
   show      show one job
   signal    send a signal to a job that waits for one
   stats     count the jobs of each queue
+  token     create, list or revoke API tokens
   worker    run jobs until stopped
   workers   list the workers that are running
   migrate   create or update the tables
@@ -86,6 +87,8 @@ func (a app) run(ctx context.Context, args []string) int {
 		command = a.signal
 	case "stats":
 		command = a.stats
+	case "token":
+		command = a.token
 	case "worker":
 		command = a.worker
 	case "workers":
