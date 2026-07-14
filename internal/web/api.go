@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -56,32 +55,33 @@ type route struct {
 	pattern string
 	role    store.Role
 	handler http.HandlerFunc
+	audit   string // the action written to the audit log, for changes made by hand
 }
 
 // apiRoutes lists every endpoint. openapi.json describes the same list; a test
 // keeps the two in step.
 func (s *Server) apiRoutes() []route {
 	return []route{
-		{"POST /api/jobs", store.RoleWrite, s.apiAdd},
-		{"GET /api/jobs", store.RoleRead, s.apiList},
-		{"POST /api/batches", store.RoleWrite, s.apiBatch},
-		{"GET /api/jobs/{id}", store.RoleRead, s.apiGet},
-		{"GET /api/jobs/{id}/events", store.RoleRead, s.apiEvents},
-		{"GET /api/jobs/{id}/signals", store.RoleRead, s.apiSignals},
-		{"POST /api/jobs/{id}/signals/{name}", store.RoleWrite, s.apiSignal},
-		{"POST /api/jobs/{id}/cancel", store.RoleWrite, s.apiChange((*store.Store).Cancel)},
-		{"POST /api/jobs/{id}/retry", store.RoleWrite, s.apiChange((*store.Store).RunAgain)},
-		{"POST /api/jobs/bulk/retry-failed", store.RoleWrite, s.apiBulk((*store.Store).RetryFailed)},
-		{"POST /api/jobs/bulk/cancel", store.RoleWrite, s.apiBulk((*store.Store).CancelMatching)},
-		{"GET /api/queues", store.RoleRead, s.apiQueues},
-		{"GET /api/workers", store.RoleRead, s.apiWorkers},
-		{"POST /api/queues/{name}/pause", store.RoleAdmin, s.apiQueue((*store.Store).Pause)},
-		{"POST /api/queues/{name}/resume", store.RoleAdmin, s.apiQueue((*store.Store).Resume)},
-		{"PUT /api/queues/{name}/limits", store.RoleAdmin, s.apiLimits},
-		{"GET /api/schedules", store.RoleRead, s.apiSchedules},
-		{"PUT /api/schedules/{name}", store.RoleAdmin, s.apiPutSchedule},
-		{"DELETE /api/schedules/{name}", store.RoleAdmin, s.apiDeleteSchedule},
-		{"POST /api/schedules/{name}/run", store.RoleAdmin, s.apiRunSchedule},
+		{"POST /api/jobs", store.RoleWrite, s.apiAdd, ""},
+		{"GET /api/jobs", store.RoleRead, s.apiList, ""},
+		{"POST /api/batches", store.RoleWrite, s.apiBatch, ""},
+		{"GET /api/jobs/{id}", store.RoleRead, s.apiGet, ""},
+		{"GET /api/jobs/{id}/events", store.RoleRead, s.apiEvents, ""},
+		{"GET /api/jobs/{id}/signals", store.RoleRead, s.apiSignals, ""},
+		{"POST /api/jobs/{id}/signals/{name}", store.RoleWrite, s.apiSignal, "signal"},
+		{"POST /api/jobs/{id}/cancel", store.RoleWrite, s.apiChange((*store.Store).Cancel), "cancel"},
+		{"POST /api/jobs/{id}/retry", store.RoleWrite, s.apiChange((*store.Store).RunAgain), "retry"},
+		{"POST /api/jobs/bulk/retry-failed", store.RoleWrite, s.apiBulk((*store.Store).RetryFailed), "retry failed jobs"},
+		{"POST /api/jobs/bulk/cancel", store.RoleWrite, s.apiBulk((*store.Store).CancelMatching), "cancel jobs"},
+		{"GET /api/queues", store.RoleRead, s.apiQueues, ""},
+		{"GET /api/workers", store.RoleRead, s.apiWorkers, ""},
+		{"POST /api/queues/{name}/pause", store.RoleAdmin, s.apiQueue((*store.Store).Pause), "pause"},
+		{"POST /api/queues/{name}/resume", store.RoleAdmin, s.apiQueue((*store.Store).Resume), "resume"},
+		{"PUT /api/queues/{name}/limits", store.RoleAdmin, s.apiLimits, "set limits"},
+		{"GET /api/schedules", store.RoleRead, s.apiSchedules, ""},
+		{"PUT /api/schedules/{name}", store.RoleAdmin, s.apiPutSchedule, "set schedule"},
+		{"DELETE /api/schedules/{name}", store.RoleAdmin, s.apiDeleteSchedule, "delete schedule"},
+		{"POST /api/schedules/{name}/run", store.RoleAdmin, s.apiRunSchedule, "run schedule"},
 	}
 }
 
@@ -92,18 +92,18 @@ func (s *Server) api() *http.ServeMux {
 		apiError(w, http.StatusNotFound, "no such endpoint")
 	})
 	for _, r := range s.apiRoutes() {
-		mux.HandleFunc(r.pattern, require(r.role, r.handler))
+		handler := r.handler
+		if r.audit != "" {
+			handler = s.audited(r.audit, handler)
+		}
+		mux.HandleFunc(r.pattern, require(r.role, handler))
 	}
 	return mux
 }
 
 // apiFail logs the reason and tells the caller nothing about the inside.
 func (s *Server) apiFail(w http.ResponseWriter, err error) {
-	log := s.Logger
-	if log == nil {
-		log = slog.Default()
-	}
-	log.Error("api request", "error", err)
+	s.log().Error("api request", "error", err)
 	apiError(w, http.StatusInternalServerError, "internal error, see the server log")
 }
 

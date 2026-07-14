@@ -28,7 +28,7 @@ type Server struct {
 	Store    *store.Store
 	Logger   *slog.Logger
 	Password string // asked for by the browser; empty means none
-	Token    string // needed by the API; empty turns the API off
+	Token    string // an API token that may do everything; more are made with kaamdar token
 }
 
 // Handler returns all routes.
@@ -37,17 +37,17 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", http.FileServerFS(files))
 	mux.HandleFunc("GET /{$}", s.overview)
 	mux.HandleFunc("GET /jobs", s.jobs)
-	mux.HandleFunc("POST /jobs/retry-failed", s.bulk((*store.Store).RetryFailed))
+	mux.HandleFunc("POST /jobs/retry-failed", s.audited("retry failed jobs", s.bulk((*store.Store).RetryFailed)))
 	mux.HandleFunc("GET /metrics", s.metrics)
 	mux.HandleFunc("GET /schedules", s.schedules)
 	mux.HandleFunc("GET /workers", s.workers)
-	mux.HandleFunc("POST /schedules/{name}/run", s.runSchedule)
-	mux.HandleFunc("POST /queues/{name}/pause", s.queue((*store.Store).Pause))
-	mux.HandleFunc("POST /queues/{name}/resume", s.queue((*store.Store).Resume))
+	mux.HandleFunc("POST /schedules/{name}/run", s.audited("run schedule", s.runSchedule))
+	mux.HandleFunc("POST /queues/{name}/pause", s.audited("pause", s.queue((*store.Store).Pause)))
+	mux.HandleFunc("POST /queues/{name}/resume", s.audited("resume", s.queue((*store.Store).Resume)))
 	mux.HandleFunc("GET /jobs/{id}", s.job)
-	mux.HandleFunc("POST /jobs/{id}/cancel", s.change((*store.Store).Cancel))
-	mux.HandleFunc("POST /jobs/{id}/retry", s.change((*store.Store).RunAgain))
-	mux.HandleFunc("POST /jobs/{id}/signals", s.signal)
+	mux.HandleFunc("POST /jobs/{id}/cancel", s.audited("cancel", s.change((*store.Store).Cancel)))
+	mux.HandleFunc("POST /jobs/{id}/retry", s.audited("retry", s.change((*store.Store).RunAgain)))
+	mux.HandleFunc("POST /jobs/{id}/signals", s.audited("signal", s.signal))
 	// Refuses forms that other websites send with the visitor's login
 	open := http.NewServeMux()
 	open.HandleFunc("GET /healthz", s.health)
@@ -80,13 +80,16 @@ func (s *Server) render(w http.ResponseWriter, page string, data any) {
 	_, _ = out.WriteTo(w)
 }
 
+func (s *Server) log() *slog.Logger {
+	if s.Logger == nil {
+		return slog.Default()
+	}
+	return s.Logger
+}
+
 // fail logs the reason and tells the visitor nothing about the inside.
 func (s *Server) fail(w http.ResponseWriter, err error) {
-	log := s.Logger
-	if log == nil {
-		log = slog.Default()
-	}
-	log.Error("web request", "error", err)
+	s.log().Error("web request", "error", err)
 	http.Error(w, "Something went wrong. The log of the server says what.", http.StatusInternalServerError)
 }
 
