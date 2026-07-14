@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"kaamdar/internal/store"
@@ -53,6 +54,7 @@ func (a app) queue(ctx context.Context, args []string) error {
 		if err := apply(s); err != nil {
 			return err
 		}
+		a.record(ctx, s, action, "queue "+name, strings.Join(args[2:], " "))
 		fmt.Fprintf(a.stdout, "queue %s: %s done\n", name, action)
 		return nil
 	})

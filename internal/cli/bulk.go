@@ -26,6 +26,7 @@ func (a app) bulk(ctx context.Context, name, done string, args []string,
 		if err != nil {
 			return err
 		}
+		a.record(ctx, s, name+" all", "jobs", fmt.Sprintf("queue=%q kind=%q, %d jobs", *queue, *kind, n))
 		fmt.Fprintf(a.stdout, "%d jobs %s\n", n, done)
 		return nil
 	})

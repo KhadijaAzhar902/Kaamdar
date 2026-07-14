@@ -33,6 +33,7 @@ func (a app) change(ctx context.Context, args []string, name, done string,
 		if err := apply(s, ctx, n); err != nil {
 			return err
 		}
+		a.record(ctx, s, name, fmt.Sprintf("job %d", n), "")
 		fmt.Fprintf(a.stdout, "job %d %s\n", n, done)
 		return nil
 	})

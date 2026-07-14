@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"kaamdar/internal/store"
 )
@@ -31,6 +32,7 @@ func (a app) signal(ctx context.Context, args []string) error {
 			fmt.Fprintf(a.stdout, "job %d already had signal %s; the first one counts\n", n, args[1])
 			return nil
 		}
+		a.record(ctx, s, "signal", fmt.Sprintf("job %d", n), strings.TrimSpace(args[1]+" "+string(payload)))
 		fmt.Fprintf(a.stdout, "signal %s sent to job %d\n", args[1], n)
 		return nil
 	})

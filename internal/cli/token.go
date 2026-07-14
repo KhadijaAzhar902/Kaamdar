@@ -23,6 +23,7 @@ func (a app) token(ctx context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
+			a.record(ctx, s, "create token", "token "+args[1], args[2])
 			fmt.Fprintf(a.stdout, "%s\n\nThis is the only time the token is shown. Keep it in a secret store.\n", secret)
 			return nil
 		})
@@ -48,6 +49,7 @@ func (a app) token(ctx context.Context, args []string) error {
 			if err := s.RevokeToken(ctx, args[1]); err != nil {
 				return err
 			}
+			a.record(ctx, s, "revoke token", "token "+args[1], "")
 			fmt.Fprintf(a.stdout, "token %s revoked\n", args[1])
 			return nil
 		})

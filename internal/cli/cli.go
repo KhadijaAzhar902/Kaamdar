@@ -19,6 +19,7 @@ const Version = "1.0.0"
 const usage = `usage: kaamdar <command>
 
 commands:
+  audit     show who changed what
   cancel    stop a job
   enqueue   add a job
   list      list jobs
@@ -67,6 +68,8 @@ func (a app) run(ctx context.Context, args []string) int {
 	switch args[0] {
 	case "version":
 		return a.version(args[1:])
+	case "audit":
+		command = a.audit
 	case "cancel":
 		command = a.cancel
 	case "retry":

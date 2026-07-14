@@ -36,6 +36,7 @@ func (a app) schedule(ctx context.Context, args []string) error {
 			if err := apply(ctx, rest[0]); err != nil {
 				return fmt.Errorf("schedule %s: %w", rest[0], err)
 			}
+			a.record(ctx, s, action+" schedule", "schedule "+rest[0], "")
 			fmt.Fprintf(a.stdout, "schedule %s %s\n", rest[0], done)
 			return nil
 		})
@@ -60,6 +61,7 @@ func (a app) scheduleAdd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		a.record(ctx, s, "set schedule", "schedule "+saved.Name, saved.Cron+" "+saved.Zone+" "+saved.Kind)
 		fmt.Fprintf(a.stdout, "schedule %s: next run %s\n", saved.Name, saved.NextAt.Format(time.RFC3339))
 		return nil
 	})
