@@ -1,0 +1,12 @@
+{{template "header" .}}
+<p>Every change made from the dashboard, the API or the command line, newest first.</p>
+<div class="scroll"><table>
+<thead><tr><th>Time</th><th>Who</th><th>Action</th><th>On</th><th>Detail</th></tr></thead>
+<tbody>
+{{range .Entries}}<tr><td>{{when .At}}</td><td>{{.Actor}}</td><td>{{.Action}}</td><td>{{.Target}}</td><td><code>{{.Detail}}</code></td></tr>
+{{else}}<tr><td colspan="5">Nothing has been changed yet.</td></tr>
+{{end}}
+</tbody>
+</table></div>
+{{if .Next}}<p><a href="/audit?before={{.Next}}">Older</a></p>{{end}}
+{{template "footer" .}}

@@ -75,6 +75,7 @@ func (s *Server) apiRoutes() []route {
 		{"POST /api/jobs/bulk/cancel", store.RoleWrite, s.apiBulk((*store.Store).CancelMatching), "cancel jobs"},
 		{"GET /api/queues", store.RoleRead, s.apiQueues, ""},
 		{"GET /api/workers", store.RoleRead, s.apiWorkers, ""},
+		{"GET /api/audit", store.RoleAdmin, s.apiAudit, ""},
 		{"POST /api/queues/{name}/pause", store.RoleAdmin, s.apiQueue((*store.Store).Pause), "pause"},
 		{"POST /api/queues/{name}/resume", store.RoleAdmin, s.apiQueue((*store.Store).Resume), "resume"},
 		{"PUT /api/queues/{name}/limits", store.RoleAdmin, s.apiLimits, "set limits"},

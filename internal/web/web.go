@@ -41,6 +41,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /metrics", s.metrics)
 	mux.HandleFunc("GET /schedules", s.schedules)
 	mux.HandleFunc("GET /workers", s.workers)
+	mux.HandleFunc("GET /audit", s.audit)
 	mux.HandleFunc("POST /schedules/{name}/run", s.audited("run schedule", s.runSchedule))
 	mux.HandleFunc("POST /queues/{name}/pause", s.audited("pause", s.queue((*store.Store).Pause)))
 	mux.HandleFunc("POST /queues/{name}/resume", s.audited("resume", s.queue((*store.Store).Resume)))
