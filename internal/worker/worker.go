@@ -28,6 +28,7 @@ type Worker struct {
 	Grace       time.Duration // time for running jobs to finish at shutdown; defaults to 30 seconds
 	Keep        time.Duration // how long finished jobs stay; 0 keeps them forever
 	Logger      *slog.Logger  // defaults to slog.Default()
+	Metrics     *Metrics      // counts attempts when set
 
 	once sync.Once
 }
@@ -81,6 +82,10 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	if j.Timeout > 0 {
 		limited, cancel = context.WithTimeout(work, j.Timeout)
 	}
+	began := time.Now()
+	w.Metrics.started(j.Queue, began.Sub(j.RunAt))
+	outcome := outcomeDone
+	defer func() { w.Metrics.finished(j.Kind, outcome, time.Since(began)) }()
 	err = call(limited, handler, j)
 	// Compare the clock too: a busy machine may not have run the timer yet
 	if deadline, ok := limited.Deadline(); ok && err == nil && !time.Now().Before(deadline) {
@@ -95,20 +100,25 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	switch {
 	case errors.Is(cause, store.ErrLeaseLost):
 		log.Warn("job was taken away, result dropped")
+		outcome = outcomeLost
 		return nil
 	case err != nil && errors.Is(cause, errShutdown):
 		log.Warn("job interrupted by shutdown, back in the queue")
+		outcome = outcomeReleased
 		err = w.Store.Release(save, j)
 	case isSnooze(err):
 		until, _ := asSnooze(err)
 		log.Info("job sleeps", "until", until.until)
+		outcome = outcomeSleep
 		err = w.Store.Snooze(save, j, until.until, until.signal)
 	case err != nil && j.Attempts < j.MaxAttempts && !isPermanent(err):
 		delay := w.delay(err, j.Attempts)
 		log.Warn("attempt failed, will retry", "error", err, "delay", delay)
+		outcome = outcomeRetry
 		err = w.Store.Retry(save, j, err.Error(), delay)
 	case err != nil:
 		log.Warn("job failed", "error", err)
+		outcome = outcomeFailed
 		err = w.Store.Fail(save, j, err.Error())
 	default:
 		log.Info("job done")
@@ -116,6 +126,7 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	}
 	if errors.Is(err, store.ErrLeaseLost) {
 		log.Warn("job was taken away, result dropped")
+		outcome = outcomeLost
 		return nil
 	}
 	return err

@@ -20,6 +20,7 @@ func (a app) worker(ctx context.Context, args []string) error {
 	lease := f.Duration("lease", store.DefaultLease, "how long a job stays with a worker that stops answering")
 	grace := f.Duration("grace", 30*time.Second, "time for running jobs to finish when stopping")
 	poll := f.Duration("poll", time.Second, "how often an idle worker looks for jobs, besides being woken")
+	metricsAddr := f.String("metrics-addr", "", "serve this worker's numbers for Prometheus here, such as :9187")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -33,8 +34,17 @@ func (a app) worker(ctx context.Context, args []string) error {
 	worker.Version = Version
 	registry := &worker.Registry{}
 	demo.Register(registry, log)
+	var metrics *worker.Metrics
+	if *metricsAddr != "" {
+		metrics = &worker.Metrics{}
+		_, stop, err := serveMetrics(ctx, *metricsAddr, metrics, log)
+		if err != nil {
+			return err
+		}
+		defer stop()
+	}
 	return a.withStore(ctx, func(s *store.Store) error {
-		w := &worker.Worker{Store: s, Registry: registry, Queues: strings.Split(*queues, ","), Logger: log,
+		w := &worker.Worker{Metrics: metrics, Store: s, Registry: registry, Queues: strings.Split(*queues, ","), Logger: log,
 			Concurrency: *concurrency, Keep: *keep, Lease: *lease, Grace: *grace, Poll: *poll}
 		log.Info("worker started", "queues", *queues, "kinds", registry.Kinds())
 		err := w.Run(ctx)

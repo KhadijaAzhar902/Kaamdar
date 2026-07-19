@@ -10,6 +10,21 @@
 | `kaamdar_jobs{state="failed"}` | it rises |
 | `kaamdar_jobs{state="ready"}` | it grows and does not come back down |
 
+Those numbers come from the database, so they are the same whichever server is asked. Each
+worker can also give its own numbers: start it with `--metrics-addr :9187` and scrape
+`/metrics` on that port. Library users put a `kaamdar.Metrics` in `Worker.Metrics` and serve it
+with their own HTTP server.
+
+| Metric | Meaning |
+|---|---|
+| `kaamdar_worker_attempts_total{kind, outcome}` | attempts finished; outcome is `done`, `retry`, `failed`, `sleep`, `released` (shutdown) or `lost` (the lease was taken) |
+| `kaamdar_worker_attempt_seconds{kind}` | histogram of how long attempts took |
+| `kaamdar_worker_lag_seconds{queue}` | histogram of the time from a job being due to being claimed |
+| `kaamdar_worker_running` | attempts running now |
+
+These counters start from zero when the worker starts, as Prometheus expects; use `rate()`.
+Many `lost` attempts mean the lease is too short for the work or the worker is overloaded.
+
 ## When something is wrong
 
 **Jobs stay ready.** Is a worker running for that queue (`--queues`) with a handler for that kind?

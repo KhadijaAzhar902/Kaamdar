@@ -18,6 +18,9 @@ type (
 	Worker = worker.Worker
 	// Backoff sets the wait between attempts.
 	Backoff = retry.Policy
+	// Metrics counts the attempts of a worker; put one in Worker.Metrics and
+	// serve it for Prometheus with any HTTP server.
+	Metrics = worker.Metrics
 )
 
 // NewWorker returns a worker on this database.
