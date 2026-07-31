@@ -25,6 +25,25 @@ with their own HTTP server.
 These counters start from zero when the worker starts, as Prometheus expects; use `rate()`.
 Many `lost` attempts mean the lease is too short for the work or the worker is overloaded.
 
+## Alerts
+
+[deploy/prometheus/alerts.yaml](../deploy/prometheus/alerts.yaml) holds ready rules, and
+[prometheus.yml](../deploy/prometheus/prometheus.yml) a scrape setup to start from. The dashboard
+asks for its password on `/metrics` too; any user name works.
+
+| Alert | Fires when |
+|---|---|
+| `KaamdarDown` | the dashboard cannot be scraped for 5 minutes |
+| `KaamdarNoWorkers` | jobs are ready and no worker has been alive for 5 minutes |
+| `KaamdarQueueFallingBehind` | a queue has had a job due for over 10 minutes, for 10 minutes |
+| `KaamdarJobsFailing` | more than 10 jobs of a queue failed in half an hour |
+| `KaamdarAttemptsFailing` | over a fifth of the attempts of a kind fail, for 15 minutes |
+| `KaamdarLeasesLost` | a worker keeps losing jobs to others, for 15 minutes |
+| `KaamdarSlowToStart` | most jobs of a queue start over a minute late, for 15 minutes |
+
+The thresholds suit a busy system. A test checks that every metric the rules name exists, but
+not the thresholds: tune them to your traffic.
+
 ## When something is wrong
 
 **Jobs stay ready.** Is a worker running for that queue (`--queues`) with a handler for that kind?

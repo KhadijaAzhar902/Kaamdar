@@ -1,0 +1,67 @@
+# Prometheus alert rules for Kaamdar. Load them with rule_files in prometheus.yml.
+# The dashboard server is scraped as job "kaamdar" and the workers as job
+# "kaamdar-worker"; change the job names below if yours differ.
+groups:
+  - name: kaamdar
+    rules:
+      - alert: KaamdarDown
+        expr: up{job="kaamdar"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The Kaamdar dashboard on {{ $labels.instance }} cannot be scraped"
+          description: "Without it these alerts are blind. /healthz fails when the database cannot be reached."
+
+      - alert: KaamdarNoWorkers
+        expr: kaamdar_workers == 0 and on() sum(kaamdar_jobs{state="ready"}) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Jobs are waiting and no worker is running"
+          description: "Start a worker, or look at why the workers stopped sending signs of life."
+
+      - alert: KaamdarQueueFallingBehind
+        expr: kaamdar_oldest_waiting_seconds > 600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Queue {{ $labels.queue }} has jobs that have been due for over ten minutes"
+          description: "Add workers, raise the queue's limits, or check that it is not paused."
+
+      - alert: KaamdarJobsFailing
+        expr: delta(kaamdar_jobs{state="failed"}[30m]) > 10
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than ten jobs failed in queue {{ $labels.queue }} in half an hour"
+          description: "Open the Jobs page filtered on failed to see the errors."
+
+      - alert: KaamdarAttemptsFailing
+        expr: |
+          sum by (kind) (rate(kaamdar_worker_attempts_total{outcome=~"retry|failed"}[15m]))
+            / sum by (kind) (rate(kaamdar_worker_attempts_total[15m])) > 0.2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than a fifth of the attempts of {{ $labels.kind }} fail"
+
+      - alert: KaamdarLeasesLost
+        expr: sum by (instance) (rate(kaamdar_worker_attempts_total{outcome="lost"}[15m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Worker {{ $labels.instance }} keeps losing jobs to other workers"
+          description: "Its heartbeats are late: the machine is overloaded or --lease is too short. The work is done twice."
+
+      - alert: KaamdarSlowToStart
+        expr: histogram_quantile(0.95, sum by (le, queue) (rate(kaamdar_worker_lag_seconds_bucket[10m]))) > 60
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Jobs of {{ $labels.queue }} start more than a minute after they are due"

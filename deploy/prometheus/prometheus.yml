@@ -1,0 +1,18 @@
+# A starting point for scraping Kaamdar. Replace the targets with your hosts.
+global:
+  scrape_interval: 30s
+
+rule_files:
+  - alerts.yaml
+
+scrape_configs:
+  - job_name: kaamdar
+    basic_auth:
+      username: kaamdar
+      password_file: /etc/prometheus/kaamdar-password
+    static_configs:
+      - targets: ["kaamdar:8080"]
+
+  - job_name: kaamdar-worker
+    static_configs:
+      - targets: ["worker-1:9187", "worker-2:9187"]
