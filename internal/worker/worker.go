@@ -30,6 +30,11 @@ type Worker struct {
 	Logger      *slog.Logger  // defaults to slog.Default()
 	Metrics     *Metrics      // counts attempts when set
 
+	// OnFailure is called after a job failed for good, once its state is saved:
+	// to page someone, or to undo what the job started. It runs on the worker's
+	// goroutine, so keep it short. A panic in it is logged and ignored.
+	OnFailure func(ctx context.Context, j job.Job, err error)
+
 	once sync.Once
 }
 
@@ -119,7 +124,10 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 	case err != nil:
 		log.Warn("job failed", "error", err)
 		outcome = outcomeFailed
-		err = w.Store.Fail(save, j, err.Error())
+		final := err
+		if err = w.Store.Fail(save, j, err.Error()); err == nil {
+			w.failed(save, log, j, final)
+		}
 	default:
 		log.Info("job done")
 		err = w.Store.CompleteWith(save, j, current.output())
@@ -130,6 +138,20 @@ func (w *Worker) run(ctx context.Context, j job.Job) error {
 		return nil
 	}
 	return err
+}
+
+// failed tells OnFailure, protecting the worker from a panic in it.
+func (w *Worker) failed(ctx context.Context, log *slog.Logger, j job.Job, err error) {
+	if w.OnFailure == nil {
+		return
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			log.Error("OnFailure panicked", "panic", p)
+		}
+	}()
+	j.State = job.Failed
+	w.OnFailure(ctx, j, err)
 }
 
 // call runs a handler and turns a panic into an ordinary failure, so that one
