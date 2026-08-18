@@ -18,7 +18,15 @@ func (s *Server) password(next http.Handler) http.Handler {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		from := peer(r)
+		if wait := s.guesses.wait(from); wait > 0 {
+			refuse(w, wait, false)
+			return
+		}
 		if _, given, ok := r.BasicAuth(); !ok || !same(given, s.Password) {
+			if ok {
+				s.guesses.fail(from)
+			}
 			w.Header().Set("WWW-Authenticate", `Basic realm="Kaamdar", charset="UTF-8"`)
 			http.Error(w, "A password is needed.", http.StatusUnauthorized)
 			return

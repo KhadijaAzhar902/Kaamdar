@@ -5,6 +5,10 @@
 - The dashboard and API listen on 127.0.0.1 by default. To listen wider, a password is required.
 - Neither speaks HTTPS. Put a reverse proxy with TLS in front before using them over a network.
 - Changing actions from the browser are refused when they come from another site.
+- After 20 wrong passwords or tokens from one address within a minute, that address gets 429
+  until the minute is over, even with the right one. Behind a reverse proxy every client has the
+  proxy's address, so a guesser can lock others out for that minute; limit attempts per client
+  at the proxy as well.
 
 ## Tokens and roles
 

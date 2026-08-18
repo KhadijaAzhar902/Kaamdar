@@ -141,12 +141,18 @@ func (s *Server) token(next http.HandlerFunc) http.Handler {
 			apiError(w, http.StatusUnauthorized, "a valid token is needed")
 			return
 		}
+		from := peer(r)
+		if wait := s.guesses.wait(from); wait > 0 {
+			refuse(w, wait, true)
+			return
+		}
 		var who caller
 		if s.Token != "" && same(given, s.Token) {
 			who = caller{name: "KAAMDAR_TOKEN", role: store.RoleAdmin}
 		} else {
 			t, err := s.Store.Authenticate(r.Context(), given)
 			if errors.Is(err, store.ErrNotFound) {
+				s.guesses.fail(from)
 				apiError(w, http.StatusUnauthorized, "a valid token is needed")
 				return
 			}

@@ -29,10 +29,13 @@ type Server struct {
 	Logger   *slog.Logger
 	Password string // asked for by the browser; empty means none
 	Token    string // an API token that may do everything; more are made with kaamdar token
+
+	guesses *failures
 }
 
 // Handler returns all routes.
 func (s *Server) Handler() http.Handler {
+	s.guesses = newFailures()
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.FileServerFS(files))
 	mux.HandleFunc("GET /{$}", s.overview)
