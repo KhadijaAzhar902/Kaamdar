@@ -24,7 +24,12 @@ func (a app) flags(name string) *flag.FlagSet {
 
 // withStore runs fn with a store on the configured database.
 func (a app) withStore(ctx context.Context, fn func(*store.Store) error) error {
-	pool, err := a.connect(ctx)
+	return a.withStoreFor(ctx, 0, fn)
+}
+
+// withStoreFor is withStore with a pool of at least need connections.
+func (a app) withStoreFor(ctx context.Context, need int, fn func(*store.Store) error) error {
+	pool, err := a.connectFor(ctx, need)
 	if err != nil {
 		return err
 	}

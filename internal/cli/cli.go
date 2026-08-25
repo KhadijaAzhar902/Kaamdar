@@ -47,11 +47,16 @@ type app struct {
 
 // connect opens the database named in the settings.
 func (a app) connect(ctx context.Context) (*pgxpool.Pool, error) {
+	return a.connectFor(ctx, 0)
+}
+
+// connectFor opens a pool with at least need connections.
+func (a app) connectFor(ctx context.Context, need int) (*pgxpool.Pool, error) {
 	c, err := config.Load(a.getenv)
 	if err != nil {
 		return nil, err
 	}
-	return db.Open(ctx, c.DatabaseURL)
+	return db.OpenFor(ctx, c.DatabaseURL, need)
 }
 
 // Run executes one command and returns the exit code of the process.

@@ -43,7 +43,7 @@ func (a app) worker(ctx context.Context, args []string) error {
 		}
 		defer stop()
 	}
-	return a.withStore(ctx, func(s *store.Store) error {
+	return a.withStoreFor(ctx, *concurrency+4, func(s *store.Store) error {
 		w := &worker.Worker{Metrics: metrics, Store: s, Registry: registry, Queues: strings.Split(*queues, ","), Logger: log,
 			Concurrency: *concurrency, Keep: *keep, Lease: *lease, Grace: *grace, Poll: *poll}
 		log.Info("worker started", "queues", *queues, "kinds", registry.Kinds())

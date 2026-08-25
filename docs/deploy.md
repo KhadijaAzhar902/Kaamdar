@@ -43,5 +43,7 @@ To update, run `kaamdar migrate` with the new version, then restart the workers 
 ## The database
 
 Everything is in PostgreSQL, so back that up. Each worker slot can use a connection, and each worker
-keeps one more for notifications. Set `pool_max_conns` in the database address when you raise
-`--concurrency`, for example `?pool_max_conns=20`.
+keeps one more for notifications. `kaamdar worker` opens `--concurrency` plus 4 connections; set
+`pool_max_conns` in the database address to choose yourself. Add up the connections of all workers
+and servers and keep the sum below the server's `max_connections`, or put PgBouncer in session
+mode in front.
