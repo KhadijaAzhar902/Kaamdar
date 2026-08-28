@@ -31,46 +31,53 @@ func (s *Store) Claim(ctx context.Context, o ClaimOptions) (job.Job, bool, error
 	if o.Lease <= 0 {
 		o.Lease = DefaultLease
 	}
-	tx, err := s.db.Begin(ctx)
+	queues, err := dueQueues(ctx, s.db, o)
 	if err != nil {
 		return job.Job{}, false, err
 	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	// The first queue can still turn out to be paused, full or taken
+	for _, queue := range queues {
+		j, ok, err := s.claimFrom(ctx, queue, o)
+		if err != nil || ok {
+			return j, ok, err
+		}
+	}
+	return job.Job{}, false, nil
+}
+
+// claimFrom takes a job from one queue in a single round trip. The statements
+// of a batch run in one implicit transaction, so the lock taken by the first
+// is held until the second has claimed.
+func (s *Store) claimFrom(ctx context.Context, queue string, o ClaimOptions) (job.Job, bool, error) {
+	var batch pgx.Batch
 	// Workers that claim from a limited queue take turns, so that two of them
 	// cannot both take the last free place. Queues without settings cost nothing.
-	if _, err := tx.Exec(ctx, `
-		SELECT 1 FROM queues WHERE name = ANY($1)
+	batch.Queue(`
+		SELECT 1 FROM queues WHERE name = $1
 		  AND (max_running IS NOT NULL OR interval_ms > 0 OR max_per_group IS NOT NULL)
-		ORDER BY name FOR UPDATE`, o.Queues); err != nil {
+		FOR UPDATE`, queue)
+	batch.Queue(claimSQL, queue, append([]string{}, o.Kinds...), o.Worker, o.Lease.Seconds())
+	results := s.db.SendBatch(ctx, &batch)
+	defer results.Close()
+	if _, err := results.Exec(); err != nil {
 		return job.Job{}, false, err
 	}
-	queues, err := dueQueues(ctx, tx, o)
-	if err != nil {
-		return job.Job{}, false, err
-	}
-	var j job.Job
-	err = pgx.ErrNoRows
-	// The first queue can still turn out to be paused, full or taken
-	for i := 0; i < len(queues) && errors.Is(err, pgx.ErrNoRows); i++ {
-		j, err = scan(tx.QueryRow(ctx, claimSQL, queues[i], append([]string{}, o.Kinds...), o.Worker, o.Lease.Seconds()))
-	}
+	j, err := scan(results.QueryRow())
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job.Job{}, false, nil
 	}
 	if err != nil {
 		return job.Job{}, false, err
 	}
-	if _, err := tx.Exec(ctx, `
-		UPDATE queues SET next_start = clock_timestamp() + interval_ms * interval '1 millisecond'
-		WHERE name = $1 AND interval_ms > 0`, j.Queue); err != nil {
-		return job.Job{}, false, err
-	}
-	return j, true, tx.Commit(ctx)
+	return j, true, results.Close()
 }
 
 // claimSQL takes from one queue. With one queue the index already has the jobs
 // in the right order, so the first row is found without reading the backlog.
+//
+// A paced queue gets its next start in the same statement.
 const claimSQL = `
+	WITH claimed AS (
 	UPDATE jobs SET state = 'running', attempts = attempts + 1,
 		lease_owner = $3, lease_token = lease_token + 1,
 		lease_until = now() + make_interval(secs => $4)
@@ -89,11 +96,15 @@ const claimSQL = `
 		ORDER BY priority DESC, run_at, id
 		FOR UPDATE SKIP LOCKED
 		LIMIT 1)
-	RETURNING ` + columns
+	RETURNING ` + columns + `),
+	paced AS (
+		UPDATE queues SET next_start = clock_timestamp() + interval_ms * interval '1 millisecond'
+		WHERE name = $1 AND interval_ms > 0 AND EXISTS (SELECT 1 FROM claimed))
+	SELECT * FROM claimed`
 
 // dueQueues puts the queues in the order of their most urgent due job, and
 // leaves out those that have none.
-func dueQueues(ctx context.Context, tx pgx.Tx, o ClaimOptions) ([]string, error) {
+func dueQueues(ctx context.Context, tx querier, o ClaimOptions) ([]string, error) {
 	if len(o.Queues) == 1 {
 		return o.Queues, nil
 	}

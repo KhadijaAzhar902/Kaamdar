@@ -39,6 +39,10 @@ disk, so the disk and the distance to the database matter most.
 - A claim reads the first row of an index, one queue at a time, so a long backlog costs little.
   Asking several queues in one query made each claim sort every waiting job: 200 to 400 ms with
   100,000 waiting.
+- A claim is sent as one batch of two statements, the queue lock and the claim itself, which
+  also moves the next start of a paced queue. It used to take five round trips. Running empty jobs
+  with 8 at once on the laptop, alternating old and new builds five times each, the median went
+  from 938 to 1,167 jobs a second; single runs varied from 389 to 1,296, so expect noise.
 - Finished jobs are deleted after `--keep` (seven days by default), which keeps the table small.
 - The overview page and `/metrics` count all jobs. With millions of finished jobs, lower `--keep`
   or ask less often.
