@@ -49,3 +49,19 @@ func (s *Store) CancelMatching(ctx context.Context, m Match) (int, error) {
 			WHERE state IN ('waiting', 'ready', 'running') AND ($1 = '' OR queue = $1) AND ($2 = '' OR kind = $2)
 			ORDER BY id LIMIT $3 FOR UPDATE)`, m)
 }
+
+// DeleteQueueJobs deletes every job of a queue, whatever its state, with its
+// history. It is meant for queues used for tests and measurements.
+func (s *Store) DeleteQueueJobs(ctx context.Context, queue string) (int, error) {
+	total := 0
+	for {
+		tag, err := s.db.Exec(ctx, `DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE queue = $1 LIMIT 1000)`, queue)
+		if err != nil {
+			return total, err
+		}
+		total += int(tag.RowsAffected())
+		if tag.RowsAffected() == 0 {
+			return total, nil
+		}
+	}
+}

@@ -20,6 +20,7 @@ const usage = `usage: kaamdar <command>
 
 commands:
   audit     show who changed what
+  bench     measure how fast this database runs jobs
   cancel    stop a job
   enqueue   add a job
   list      list jobs
@@ -75,6 +76,8 @@ func (a app) run(ctx context.Context, args []string) int {
 		return a.version(args[1:])
 	case "audit":
 		command = a.audit
+	case "bench":
+		command = a.bench
 	case "cancel":
 		command = a.cancel
 	case "retry":

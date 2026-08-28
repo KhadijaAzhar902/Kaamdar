@@ -1,6 +1,15 @@
 # Performance
 
-Run the benchmarks against your own database:
+Measure your own setup with jobs that do nothing, so that what is left is the cost of Kaamdar and
+your database:
+
+```
+kaamdar bench --jobs 10000 --concurrency 16
+```
+
+It uses the queue `kaamdar-bench`, refuses to start if that queue has jobs, and deletes its jobs
+afterwards. Run it against a copy or at a quiet time: it does load the database. The benchmarks
+of single operations run with:
 
 ```
 go test -run '^$' -bench . ./internal/store
