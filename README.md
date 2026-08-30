@@ -45,4 +45,4 @@ it does and does not protect: [security](docs/security.md). Coming from 1.0:
 go test -p 1 ./...
 ```
 
-Without `KAAMDAR_TEST_DATABASE_URL`, the tests download PostgreSQL once and start their own server.
+Without `KAAMDAR_TEST_DATABASE_URL`, the tests download PostgreSQL once and start their own server. What the tests kill, cut and race on purpose: [how it is tested](docs/testing.md).
