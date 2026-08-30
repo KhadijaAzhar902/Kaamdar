@@ -3,9 +3,16 @@
 A durable job engine in Go and PostgreSQL. Work that has been accepted must not be lost, even when
 the process doing it dies halfway.
 
-- Jobs survive the death of the process that runs them.
+- Jobs survive the death of the process that runs them, and of its database connections.
 - Multi-step jobs resume after the last finished step.
-- Retries, schedules, priorities, queue limits, a dashboard and an HTTP API.
+- Workflows: jobs that wait for other jobs, fan out and join, and pass results along.
+- Jobs that sleep for days or wait for a signal, such as an approval, without holding a worker.
+- Retries, schedules, priorities, queue limits and fair limits per customer.
+- A dashboard, a complete HTTP API with OpenAPI, tokens with roles and an audit log.
+- Prometheus metrics for the database and every worker, with ready alert rules.
+
+Everything lives in PostgreSQL: no second system to run, and a job can be added in the same
+transaction as the data it belongs to.
 
 A job can run more than once after a failure, so actions outside the database must be safe to repeat.
 
@@ -21,6 +28,15 @@ go run ./cmd/kaamdar worker
 ```
 
 `list`, `show <id>` and `stats` tell you what happened. `cancel <id>` and `retry <id>` change a job.
+
+Greet the team only after two slow jobs are done:
+
+```
+go run ./cmd/kaamdar enqueue sleep '{"milliseconds":2000}'    # added job 2
+go run ./cmd/kaamdar enqueue sleep '{"milliseconds":3000}'    # added job 3
+go run ./cmd/kaamdar enqueue --after 2,3 greet '{"name":"team"}'
+go run ./cmd/kaamdar show 4
+```
 
 Repeat a job every weekday at nine in Karachi:
 
